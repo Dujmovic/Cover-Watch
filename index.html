@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Cover Watch</title>
-<meta name="cw-build" content="2026-12-04.2"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
+<meta name="cw-build" content="2026-12-04.3"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
@@ -375,6 +375,7 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 .impsteps{margin:0 0 12px;padding:0 0 0 20px;font-size:14px;color:var(--muted)}
 .impsteps li{margin:0 0 3px}
 #impText{display:block;width:100%;min-height:190px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.impor{margin:12px 0 4px;text-align:center;font-size:13px;color:var(--muted)}
 .imptk{margin:0 0 14px;padding:12px 12px 4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .imptk.off .ilist,.imptk.off .two{opacity:.6}
 .imptk .th{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px}
@@ -424,7 +425,7 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" hidden>
   <div class="sheet-head"><h2 id="sheetTitle">Add a bet</h2><button id="sheetClose" class="x" type="button" aria-label="Close">&times;</button></div>
   <div class="sheet-body">
-    <button id="impOpen" class="secondary" type="button" style="margin-bottom:14px">Paste bets from a sportsbook</button>
+    <button id="impOpen" class="secondary" type="button" style="margin-bottom:14px">Import bets from a sportsbook</button>
     <fieldset><legend>Kind of bet</legend><div id="modeSeg" class="seg" role="group" aria-label="Kind of bet"></div></fieldset>
 
     <div id="teaserSetup" hidden>
@@ -504,6 +505,7 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 <section id="imp" class="sheet" role="dialog" aria-modal="true" aria-labelledby="impTitle" tabindex="-1" hidden>
   <div class="sheet-head"><h2 id="impTitle">Import bets</h2><button id="impClose" class="x" type="button" aria-label="Close">&times;</button></div>
   <div id="impBody" class="sheet-body"></div>
+  <input id="impFile" type="file" accept="image/*" multiple hidden>
   <div class="sheet-foot"><button id="impGo" class="primary" type="button" disabled>Read bets</button><p id="impMsg" class="under" role="status"></p></div>
 </section>
 
@@ -804,7 +806,7 @@ const CW=(function(){
 const CWI=(function(){
   const clean=s=>String(s==null?'':s)
     .replace(/[−‒–—]/g,'-').replace(/(\d)\s*½/g,'$1.5').replace(/½/g,'0.5')
-    .replace(/[   ]/g,' ').replace(/[​-‍﻿]/g,'');
+    .replace(/[   ]/g,' ').replace(/[​-‍﻿]/g,'').replace(/\s*\(#\d+\)/g,'');
   const num=s=>parseFloat(String(s).replace(/,/g,''));
   const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
   const c2=n=>Math.round(n*100)/100;
@@ -921,7 +923,11 @@ const CWI=(function(){
     toks.forEach((tk,i)=>{
       if(tk.t!=='TEXT'||!/[A-Za-z]{2}/.test(tk.s))return;
       let j=i+1;while(j<toks.length&&toks[j].t==='RESULT')j++;
-      if(toks[j]&&toks[j].t==='MKT'&&toks[j].v.type==='moneyline')tk.t='SEL',tk.v={type:'moneyline',line:0,odds:null,name:stripRot(tk.s)};
+      if(toks[j]&&toks[j].t==='MKT'&&toks[j].v.type==='moneyline'){
+        const m=/^(.*?)\s*\(?\s*(?:([+-]\d{3,4})|(even|ev))\s*\)?$/i.exec(tk.s);
+        const nm=m&&m[1]&&/[A-Za-z]{2}/.test(m[1])?m[1]:tk.s;
+        tk.t='SEL';tk.v={type:'moneyline',line:0,odds:m&&m[1]===nm?(m[2]?parseInt(m[2],10):100):null,name:stripRot(nm)};
+      }
     });
     return toks;
   }
@@ -939,14 +945,16 @@ const CWI=(function(){
   function parse(text,opt){
     const now=(opt&&opt.now)||new Date();
     const toks=tokenize(text);
-    const tickets=[];let cur=null,leg=null,pend=[],footRun=false;
-    const start=()=>{cur={hint:null,points:null,pleaser:false,legs:[],stake:null,odds:null,win:null,pay:null,sawFoot:false};tickets.push(cur);leg=null;pend=[];footRun=false};
+    const tickets=[];let cur=null,leg=null,pend=[],footRun=false,pre={};
+    const start=()=>{cur={hint:null,points:null,pleaser:false,legs:[],stake:null,odds:null,win:null,pay:null,sawFoot:false};tickets.push(cur);leg=null;pend=[];footRun=false;pre={}};
     /* A ticket is finished once its footer (stake, odds, to win) has been read. The next pick or ticket heading starts a new one. */
     const done=()=>!!cur&&cur.sawFoot&&!pend.length&&cur.stake!=null;
     const open=()=>{if(!cur||done())start()};
     const inFoot=()=>!!cur&&cur.legs.length>0&&(!done()||footRun);
     toks.forEach(tk=>{
       if(tk.t!=='LABEL'&&tk.t!=='FOOT'&&tk.t!=='MONEY'&&tk.t!=='AMER'&&tk.t!=='TEXT')footRun=false;
+      /* Words after a finished footer (a Cash Out button, the page's own menu) end it, so a later footer with no pick above it can’t overwrite it. */
+      if(tk.t==='TEXT'&&done()&&/[A-Za-z]{3}/.test(tk.s))footRun=false;
       switch(tk.t){
         case 'KIND':
           if(!cur||done()||cur.legs.length)start();
@@ -954,7 +962,12 @@ const CWI=(function(){
           if(tk.v.points!=null)cur.points=tk.v.points;
           break;
         case 'SEL':
-          open();leg=newLeg(tk.v);cur.legs.push(leg);break;
+          open();leg=newLeg(tk.v);
+          /* Some layouts print the game and its time above the pick (Bovada's straight bets). */
+          if(pre.game){leg.awayName=pre.game.away;leg.homeName=pre.game.home;leg.loose=pre.game.loose}
+          if(pre.date)leg.date=pre.date;
+          if(pre.time)leg.time=pre.time;
+          pre={};cur.legs.push(leg);break;
         case 'RESULT':
           if(pend.length&&tk.v==='win'){pend.push('win');footRun=true;break}
           if(leg&&!done()&&!leg.result&&/^(win|loss|push)$/.test(tk.v))leg.result=tk.v;
@@ -964,15 +977,17 @@ const CWI=(function(){
           break;
         case 'GAME':
           if(leg&&!done()&&!leg.awayName){leg.awayName=tk.v.away;leg.homeName=tk.v.home;leg.loose=tk.v.loose}
+          else if(cur&&!done()&&cur.hint&&!pre.game)pre.game=tk.v;
           break;
         case 'DT':
-          if(leg&&!done()){
+          if(leg&&!done()&&(!leg.date||!leg.time)){
             if(tk.v.date&&!leg.date)leg.date=tk.v.date;
             if(tk.v.time&&!leg.time)leg.time=tk.v.time;
           }
+          else if(cur&&!done()&&cur.hint&&!pre.date&&!pre.time){if(tk.v.date)pre.date=tk.v.date;if(tk.v.time)pre.time=tk.v.time}
           break;
         case 'LABEL':
-          if(inFoot()){pend.push(tk.v);cur.sawFoot=true;footRun=true}
+          if(inFoot()&&!(tk.v==='stake'&&cur.stake!=null&&!pend.length)){pend.push(tk.v);cur.sawFoot=true;footRun=true}
           break;
         case 'FOOT':
           if(inFoot()){
@@ -1028,7 +1043,7 @@ const CWI=(function(){
       }
       t.kind='single';
     }else{
-      if(tk.stake!=null)t.kind='parlay';
+      if(tk.stake!=null){t.kind='parlay';t.notes.push('The ticket’s heading (Single, Parlay, Teaser) wasn’t in the text, so this is a guess. Check the kind.')}
       else return tk.legs.map(l=>{const s=base();s.legs=[l];s.odds=l.odds;s.notes.push('This bet’s stake wasn’t in the pasted text.');return s});
     }
     derive(t);
@@ -1102,7 +1117,105 @@ const CWI=(function(){
     let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
     return String(h>>>0)+':'+s.length;
   }
-  return {parse,tokenize,teamScore,bestGame,sideOf,fingerprint,toks:toks2};
+
+  /* ---- text read from screenshots ----
+     Screenshots go through OCR first, which gives the same lines a copy would, plus the browser and site chrome and some small misreads.
+     ocrLines tidies one screenshot's text; stitch joins screenshots that overlap (a long ticket takes two) by finding the lines both show at the
+     bottom of one and the top of the other. */
+  const LABRE='stake|wager|risk|[0oO]*dds|to\\s*win|payout';
+  const reLead=/^(?:[OoQ0©®]|[vV√✓✔]|[(\[]\s*[OoQ0]?\s*[)\]]?)\s+(?=\S)/;
+  const reValTok=/^(?:[$S]\s?[\d,]+(?:\.\d{1,2})?|[+-][\dOo]{3,4}|even|ev)$/i;
+  const KEYW=/^(?:win|won|loss|lost|push|void|teaser|pleaser|parlay|straight|single|total|stake|odds|payout|spread|moneyline|cash out|settled|open bets)$/i;
+  function ocrLines(text){
+    const pre=clean(text).split(/\r?\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
+    const rows=[];
+    pre.forEach(raw=>{
+      let s=raw.replace(reLead,'');
+      s=s.replace(/(\d{1,2}:\d{2})\s*([AaPp])\.?[Mm]\b/g,(m,a,b)=>a+' '+b.toUpperCase()+'M');
+      if(/^\d{1,2}:\d{2}\b(?!\s*[AP]M)(?:\s+\S{1,3}){0,5}$/.test(s))return;
+      /* STAKE ODDS TO WIN, printed in one row, becomes three lines; the row of amounts under it does the same. */
+      const lw=s.match(new RegExp('(?:'+LABRE+')','gi'));
+      if(lw&&lw.join('').replace(/\s+/g,'').length===s.replace(/\s+/g,'').length){
+        lw.forEach(w=>rows.push(/dds/i.test(w)?'ODDS':/win/i.test(w)?'TO WIN':w.toUpperCase()));
+        return;
+      }
+      const tk=s.split(' ');
+      if(tk.length>=2&&tk.length<=4&&tk.every(w=>reValTok.test(w))){
+        tk.forEach(w=>rows.push(/^[$S]/i.test(w)?'$'+w.replace(/^[$S]\s?/i,''):/^[+-]/.test(w)?w[0]+w.slice(1).replace(/[Oo]/g,'0'):w));
+        return;
+      }
+      let m;
+      if((m=/^(.*[\d)])\s+(Win|Won|Loss|Lost|Push|Void)$/i.exec(s))){rows.push(m[1]);rows.push(m[2]);return}
+      if(!/[A-Za-z]{3,}/.test(s)&&!/\d{2,}/.test(s)&&!/\$\s?\d/.test(s))return;
+      rows.push(s);
+    });
+    /* A long game line wraps onto the next line on a phone screen. */
+    const out=[];
+    for(let i=0;i<rows.length;i++){
+      let s=rows[i];
+      if(/^\(\d+\)\s*\S/.test(s)&&/\s(?:@|vs\.?|at)\s/i.test(' '+s+' ')){
+        while(i+1<rows.length){
+          const nx=rows[i+1];
+          const open=/(?:@|vs\.?|at)\s*(?:\(\d+\))?$/i.test(s);
+          const more=/^[A-Za-z][A-Za-z.'&-]*(?: [A-Za-z][A-Za-z.'&-]*){0,3}$/.test(nx)&&!KEYW.test(nx);
+          if(open||more){s+=' '+nx;i++}else break;
+        }
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  const nz=s=>s.toLowerCase().replace(/[^a-z0-9+$.\/:-]+/g,'');
+  function lev(a,b){
+    let p=[];for(let j=0;j<=b.length;j++)p.push(j);
+    for(let i=1;i<=a.length;i++){
+      const c=[i];
+      for(let j=1;j<=b.length;j++)c.push(Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)));
+      p=c;
+    }
+    return p[b.length];
+  }
+  function same(a,b){
+    const x=nz(a),y=nz(b);
+    if(!x||!y)return false;
+    if(x===y)return true;
+    if(x.length<7||y.length<7)return false;
+    return 1-lev(x,y)/Math.max(x.length,y.length)>=0.85;
+  }
+  const strong=s=>{const z=nz(s);return z.length>=5&&/\d/.test(z)||z.length>=12};
+  /* Where does the bottom of X repeat at the top of Y? Returns how many lines of X to keep and how many of Y to skip. */
+  function overlap(X,Y){
+    const n=X.length,m=Y.length,W=10;
+    const L=[];for(let i=0;i<=n+1;i++)L.push(new Array(m+2).fill(0));
+    for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)if(same(X[i-1],Y[j-1]))L[i][j]=L[i-1][j-1]+1;
+    let best=null;
+    for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
+      const len=L[i][j];
+      if(len<2||L[i+1][j+1]>len)continue;
+      const tail=n-i,head=j-len;
+      if(tail>W||head>W)continue;
+      let st=0;for(let k=i-len;k<i;k++)if(strong(X[k]))st++;
+      if(!st)continue;
+      const score=len*10-tail-head;
+      if(!best||score>best.score)best={keep:i,skip:j,score:score,len:len};
+    }
+    return best;
+  }
+  function stitch(list){
+    let acc=null;
+    list.forEach(L=>{
+      if(!L||!L.length)return;
+      if(!acc){acc=L.slice();return}
+      const a=overlap(acc,L),b=overlap(L,acc);
+      if(a&&(!b||a.score>=b.score))acc=acc.slice(0,a.keep).concat(L.slice(a.skip));
+      else if(b)acc=L.slice(0,b.keep).concat(acc.slice(b.skip));
+      else acc=acc.concat(L);
+    });
+    return acc||[];
+  }
+  function fromScreens(texts){return stitch(texts.map(ocrLines)).join('\n')}
+
+  return {parse,tokenize,teamScore,bestGame,sideOf,fingerprint,toks:toks2,ocrLines,stitch,fromScreens};
 })();
 </script>
 
@@ -2070,7 +2183,7 @@ $('#saveBet').addEventListener('click',()=>{
 /* The person pastes what they copied from a sportsbook. CWI (the importer script) reads it into tickets and legs,
    each leg is matched to a game on ESPN's scoreboard by date and team names, and everything is shown for a check before anything is added. */
 const imp=$('#imp'),impBody=$('#impBody'),impGo=$('#impGo');
-const IM={step:'paste',text:'',tickets:[],busy:false,net:false,gen:0};
+const IM={step:'paste',text:'',tickets:[],busy:false,net:false,gen:0,shots:false,shot:{busy:false,msg:''}};
 const IMR={};
 const IMPRO=['nfl','nba','nhl','mlb'],IMCOLL=['cfb','cbb'];
 const impLineStr=l=>l.type==='moneyline'?'':l.type==='total'?String(l.line):(l.line>0?'+':'')+String(l.line);
@@ -2247,12 +2360,15 @@ function impRender(){
     impBody.innerHTML='<ol class="impsteps"><li>On your sportsbook, open the page that lists your bets.</li><li>Select the bets you want and copy them.</li><li>Paste them below and tap Read bets.</li></ol>'
       +'<textarea id="impText" aria-label="Pasted bets" placeholder="Paste bets here" spellcheck="false" autocomplete="off" autocapitalize="off">'+esc(IM.text)+'</textarea>'
       +'<div class="btnrow"><button type="button" data-a="paste">Paste from clipboard</button><button type="button" data-a="clear">Clear</button></div>'
+      +'<div class="impor">or</div>'
+      +'<button type="button" class="secondary" data-a="shots" style="width:100%">Read screenshots instead</button>'
+      +'<p class="under">Take one screenshot of each screen of your bets. If a bet runs past one screen, scroll so the next screenshot repeats a few lines of the last, then choose them all together. Pictures are read on this phone and are not uploaded.</p>'
       +'<p class="under">Bovada is supported. Other sites are read as best as possible, so check each bet before you add it. Nothing is added until you tap Add.</p>';
   }else{
     const missing=IM.tickets.some(t=>t.legs.some(l=>!l.game&&!l.unsupported));
-    let h='<div class="btnrow" style="margin:0 0 10px"><button type="button" data-a="back">Paste different text</button>'+(IM.net&&missing&&!IM.busy?'<button type="button" data-a="retry">Find games again</button>':'')+'</div>';
-    if(!IM.tickets.length)h+='<div class="empty"><strong>No bets found</strong>Cover Watch couldn’t find any bets in that text. Check that you copied the bets themselves, with each pick, its game and the stake.</div>';
-    else h+='<p class="msg" role="status">'+(IM.busy?'Finding each game':'Found '+IM.tickets.length+(IM.tickets.length===1?' bet':' bets')+'. Check them, then tap Add.')+'</p>'+IM.tickets.map(impTicketHTML).join('');
+    let h='<div class="btnrow" style="margin:0 0 10px"><button type="button" data-a="back">'+(IM.shots?'Back to the text read':'Paste different text')+'</button>'+(IM.net&&missing&&!IM.busy?'<button type="button" data-a="retry">Find games again</button>':'')+'</div>';
+    if(!IM.tickets.length)h+='<div class="empty"><strong>No bets found</strong>'+(IM.shots?'Cover Watch read the screenshots but couldn’t find any bets in them. Go back to see the text it read. Make sure each screenshot shows the picks, their games and the stake, with the text sharp and not cut off.':'Cover Watch couldn’t find any bets in that text. Check that you copied the bets themselves, with each pick, its game and the stake.')+'</div>';
+    else h+='<p class="msg" role="status">'+(IM.busy?'Finding each game':'Found '+IM.tickets.length+(IM.tickets.length===1?' bet':' bets')+(IM.shots?'. Read from your screenshots, so check every number against your sportsbook, then tap Add.':'. Check them, then tap Add.'))+'</p>'+IM.tickets.map(impTicketHTML).join('');
     impBody.innerHTML=h;
   }
   impBody.scrollTop=keep;
@@ -2278,7 +2394,11 @@ function impRefresh(){
 }
 function impFoot(){
   const msg=$('#impMsg');
-  if(IM.step==='paste'){impGo.textContent='Read bets';impGo.disabled=IM.text.trim().length<8;msg.textContent='';return}
+  if(IM.step==='paste'){
+    impGo.textContent=IM.shot.busy?'Reading screenshots':'Read bets';impGo.disabled=IM.shot.busy||IM.text.trim().length<8;msg.textContent=IM.shot.msg||'';
+    impBody.querySelectorAll('[data-a="shots"],[data-a="paste"],[data-a="clear"]').forEach(b=>{b.disabled=IM.shot.busy});
+    return;
+  }
   if(IM.busy){impGo.textContent='Finding games';impGo.disabled=true;msg.textContent='';return}
   const n=IM.tickets.filter(t=>t.include&&!impCheck(t).err).length;
   impGo.textContent=n?'Add '+n+(n===1?' bet':' bets'):'Nothing to add yet';
@@ -2287,12 +2407,85 @@ function impFoot(){
 }
 function openImport(){
   sheet.hidden=true;more.hidden=true;hist.hidden=true;statsSheet.hidden=true;
-  IM.step='paste';IM.tickets=[];IM.busy=false;IM.net=false;
+  IM.step='paste';IM.tickets=[];IM.busy=false;IM.net=false;IM.shots=false;IM.shot={busy:false,msg:''};IM.gen++;
   Object.keys(IMR).forEach(k=>delete IMR[k]);
   scrim.hidden=false;imp.hidden=false;imp.focus();
   impRender();
 }
+/* Screenshots: the picture is read on this phone by tesseract.js (kept in vendor/tesseract). Its engine and the English language data come from
+   cdn.jsdelivr.net the first time (about 6 MB) and are cached by the browser. The picture itself never leaves the phone. */
+const impFile=$('#impFile');
+const OCR_BASE=new URL('vendor/tesseract/',location.href).href;
+let ocrLib=null;
+function impLoadOcr(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(ocrLib)return ocrLib;
+  ocrLib=new Promise((ok,no)=>{
+    const sc=document.createElement('script');
+    sc.src=OCR_BASE+'tesseract.min.js';
+    sc.onload=()=>window.Tesseract?ok(window.Tesseract):no(new Error('missing'));
+    sc.onerror=()=>no(new Error('load'));
+    document.head.appendChild(sc);
+  }).catch(e=>{ocrLib=null;throw e});
+  return ocrLib;
+}
+/* Phone photos can be huge; shrink anything very large. Small screenshots go in as they are. */
+async function impPrepImage(f){
+  try{
+    const bmp=await createImageBitmap(f);
+    const big=Math.max(bmp.width,bmp.height);
+    if(big<=2600){if(bmp.close)bmp.close();return f}
+    const k=2600/big,cv=document.createElement('canvas');
+    cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    if(bmp.close)bmp.close();
+    return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error('blob')),'image/png'));
+  }catch(e){return f}
+}
+async function impShots(files){
+  files=Array.prototype.slice.call(files||[]).filter(f=>/^image\//.test(f.type)||/\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+  if(!files.length){IM.shot.msg='Choose picture files (screenshots).';impFoot();return}
+  if(files.length>8)files=files.slice(0,8);
+  const gen=++IM.gen;
+  const set=m=>{if(gen===IM.gen){IM.shot.msg=m;impFoot()}};
+  IM.shot={busy:true,msg:'Getting the screenshot reader ready'};impFoot();
+  let w=null;
+  const gone=()=>gen!==IM.gen||imp.hidden||IM.step!=='paste';
+  try{
+    const T=await impLoadOcr();
+    if(gone())return;
+    w=await T.createWorker('eng',1,{workerPath:OCR_BASE+'worker.min.js',logger:m=>{
+      if(gone())return;
+      if(m&&/loading|initializ/.test(m.status||'')&&files.length)IM.shot.msg='Getting the screenshot reader ready for the first time (about 6 MB)';
+      impFoot();
+    }});
+    const texts=[];
+    for(let i=0;i<files.length;i++){
+      if(gone())return;
+      set(files.length===1?'Reading the screenshot':'Reading screenshot '+(i+1)+' of '+files.length);
+      const img=await impPrepImage(files[i]);
+      const r=await w.recognize(img);
+      texts.push(r&&r.data?r.data.text:'');
+    }
+    if(gone())return;
+    const txt=CWI.fromScreens(texts);
+    if(txt.replace(/\s+/g,'').length<8){IM.shot={busy:false,msg:'No text found in the screenshot. Try again with a sharper, full-screen screenshot.'};impFoot();return}
+    IM.text=txt;IM.shots=true;IM.shotText=txt;IM.shot={busy:false,msg:''};
+    impRead();
+  }catch(e){
+    if(gen!==IM.gen)return;
+    const net=!window.Tesseract||/load|fetch|network|import|worker|wasm|traineddata/i.test(String(e&&e.message||e));
+    IM.shot={busy:false,msg:net?'Couldn’t load the screenshot reader. Check your connection and try again, or paste the text instead.':'Couldn’t read that picture. Use a plain screenshot, or paste the text instead.'};
+    impFoot();
+  }finally{
+    if(w){try{w.terminate()}catch(e){}}
+    if(gen===IM.gen&&IM.shot.busy){IM.shot={busy:false,msg:IM.shot.msg};impFoot()}
+    impFile.value='';
+  }
+}
+impFile.addEventListener('change',()=>{if(impFile.files&&impFile.files.length)impShots(impFile.files)});
 function impRead(){
+  if(IM.shotText!==IM.text)IM.shots=false;
   const res=CWI.parse(IM.text,{now:new Date()});
   IM.gen++;IM.tickets=impPrep(res);IM.step='review';IM.busy=false;
   impBody.scrollTop=0;
@@ -2332,8 +2525,9 @@ impBody.addEventListener('click',ev=>{
     navigator.clipboard.readText().then(tx=>{IM.text=tx||'';impRender();$('#impMsg').textContent=''}).catch(fail);
     return;
   }
-  if(a==='clear'){IM.text='';impRender();return}
+  if(a==='clear'){IM.text='';IM.shots=false;IM.shotText=null;impRender();return}
   if(a==='back'){IM.gen++;IM.step='paste';IM.tickets=[];IM.busy=false;impRender();return}
+  if(a==='shots'){if(!IM.shot.busy)impFile.click();return}
   if(a==='retry'){Object.keys(IMR).forEach(k=>{if(IMR[k]===null)delete IMR[k]});impRender();impMatch();return}
   const t=IM.tickets[+b.dataset.ti];if(!t)return;
   const l=b.dataset.li!=null?t.legs[+b.dataset.li]:null;
