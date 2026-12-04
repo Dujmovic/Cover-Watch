@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Cover Watch</title>
-<meta name="cw-build" content="2026-12-04.4"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
+<meta name="cw-build" content="2026-12-04.5"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
@@ -812,7 +812,7 @@ const CWI=(function(){
   const c2=n=>Math.round(n*100)/100;
 
   /* ---- what one line of text is ---- */
-  const reMoney=/^\$\s*([\d,]+(?:\.\d{1,2})?)$/;
+  const reMoney=/^(?:\$\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+\.\d{2})\s*\$)$/;
   const reAmer=/^(?:([+-]\d{3,4})|(even|evens|ev))$/i;
   const LAB=[
     ['stake',/^(?:total\s+)?(?:stake|wager|risk|bet\s*amount|amount\s*risked|wagered)$/i],
@@ -827,6 +827,7 @@ const CWI=(function(){
   function footOf(s){
     const out={};let any=false,m;
     if((m=/^\$\s*([\d,]+(?:\.\d{1,2})?)\s*(?:to\s*win|wins?)\s*\$\s*([\d,]+(?:\.\d{1,2})?)$/i.exec(s))){out.stake=num(m[1]);out.win=num(m[2]);return out}
+    if((m=/^(?:risk|stake|wager)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*[$S§]?\s*(?:to\s*)?wins?\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*[$S§]?$/i.exec(s))){out.stake=num(m[1]);out.win=num(m[2]);return out}
     if((m=/(?:total\s+)?(?:stake|wager|risk|bet\s*amount|bet)\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.stake=num(m[1]);any=true}
     if((m=/to\s*win\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.win=num(m[1]);any=true}
     if((m=/(?:payout|to\s*pay)\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.pay=num(m[1]);any=true}
@@ -879,6 +880,53 @@ const CWI=(function(){
     if(pre&&!/^(alt(?:ernate|ernative)?(?:\s+lines?)?|main)$/i.test(pre))why=why||(pre+' '+word+' bets');
     return {type:type,why:why?why+' aren’t supported':''};
   }
+  /* A second layout: a heading line "TIK: 139431324-1 / Teaser 3TEAM SPECIAL T-TIES LOSE (3 Teams)" with the time the ticket was placed, then one line per pick,
+     "Football - 465 Miami Dolphins +26.5 for Game", then "RISK 240.00 $ WIN 200.00 $". The game's date isn't printed, so a pick is matched from the day it was placed. */
+  const SPORTS={football:['nfl','cfb'],basketball:['nba','cbb'],baseball:['mlb'],hockey:['nhl'],'ice hockey':['nhl']};
+  const reTik=/^(?:[^A-Za-z0-9]{1,2}\s*)?TIK\W{0,3}\s*(\d{5,})(?:-(\d+))?\s*\/?\s*(.*)$/i;
+  const reLeg=/^(?:\S{1,2}\s+)?(?:(won|win|lost|loss|push|void)\s+)?(football|basketball|baseball|ice hockey|hockey|soccer|tennis|golf|mma|boxing)\s*-\s*(\d{3,4})\s+(.+?)\s+for\s+(.+)$/i;
+  const DAYW='(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*';
+  function tikOf(s){
+    const m=reTik.exec(s);if(!m)return null;
+    let rest=m[3]||'';
+    const out={ref:m[1]+(m[2]?'-'+m[2]:''),kind:null,label:'',rule:null,expect:null,date:null,time:null};
+    let k;
+    if((k=/^(teaser|pleaser|parlay|straight(?:\s*bet)?|single)\b\s*(.*)$/i.exec(rest))){out.kind=k[1].toLowerCase().replace(/\s+/g,' ');rest=k[2]}
+    if((k=/\(\s*(\d+)\s*teams?\s*\)/i.exec(rest)))out.expect=+k[1];
+    if((k=new RegExp('\\bt-?ties?\\s+(?:'+DAYW+'\\s+)?(lose|loses|win|wins|push|reduce|refund)\\b','i').exec(rest)))out.rule=k[1].toLowerCase().replace(/s$/,'').replace(/^los$/,'lose');
+    out.label=rest.split(/\bt-?ties?\b/i)[0].replace(/\(.*$/,'').trim();
+    if(!out.kind&&(out.rule||/t-?ties/i.test(rest)))out.kind='teaser';
+    let d;
+    if((d=reDateN.exec(rest))&&+d[1]>=1&&+d[1]<=12&&+d[2]>=1&&+d[2]<=31)out.date={m:+d[1],d:+d[2],y:d[3]?fullYear(d[3]):null};
+    if((d=reTime.exec(rest))&&+d[1]>=1&&+d[1]<=12&&+d[2]<60){let h=(+d[1])%12;if(d[3].toLowerCase()==='p')h+=12;out.time={h:h,mi:+d[2]}}
+    return out;
+  }
+  function legOf(s){
+    const m=reLeg.exec(s);if(!m)return null;
+    const body=m[4].trim(),scope=m[5].trim();
+    const out={sport:m[2].toLowerCase(),lgs:SPORTS[m[2].toLowerCase()]||null,rot:m[3],result:m[1]?m[1].toLowerCase().replace(/^won$/,'win').replace(/^lost$/,'loss'):null,
+      sel:null,awayName:'',homeName:'',unsure:false,unsupported:''};
+    let b;
+    /* A half point (the ½ sign) is the one thing the screenshot reader garbles: it leaves marks like 41% or 26" or drops the digits, so a number followed by marks is read as .5 and flagged. */
+    if((b=/^(.*?)\s*\b(over|under)\s+(\d+(?:\.\d+)?)\s*(\S{1,3})?$/i.exec(body))){
+      let line=num(b[3]);
+      if(b[4]&&!/^[(]/.test(b[4])){line=Math.floor(line)+0.5;out.unsure=true}
+      const nm=b[1].split('/').map(x=>x.trim()).filter(Boolean);
+      if(nm.length===2){out.awayName=nm[0];out.homeName=nm[1]}
+      out.sel={type:'total',side:b[2].toLowerCase()==='over'?'over':'under',line:line,odds:null,name:''};
+    }else if((b=/^(.*?[A-Za-z].*?)\s+(?:ml|money\s*line)(?:\s*\(?([+-]\d{3,4})\)?)?$/i.exec(body))){
+      out.sel={type:'moneyline',line:0,odds:b[2]?parseInt(b[2],10):null,name:b[1].trim()};
+    }else if((b=/^(.*?[A-Za-z].*?)\s+([+-])\s*(\d+(?:\.\d+)?)?\s*(\S{1,3})?$/.exec(body))){
+      let line=b[3]==null?0.5:num(b[3]);
+      if(b[3]==null)out.unsure=true;
+      else if(b[4]&&!/^[(]/.test(b[4])){line=Math.floor(line)+0.5;out.unsure=true}
+      out.sel={type:'spread',line:b[2]==='-'?-line:line,odds:null,name:b[1].trim()};
+    }else if((b=/^(.*?[A-Za-z].*?)\s+(?:pk|pick'?em)$/i.exec(body))){
+      out.sel={type:'spread',line:0,odds:null,name:b[1].trim()};
+    }else return null;
+    if(!/^(?:g\w{2,4}|full\s*game|match)$/i.test(scope))out.unsupported=scope.replace(/\s+/g,' ')+' bets aren’t supported';
+    return out;
+  }
   const ODDS_TAIL='(?:\\s*\\(?\\s*(?:([+-]\\d{3,4})|(even|ev))\\s*\\)?)?$';
   const reTot=new RegExp('^(?:\\(\\d+\\)\\s*)?(over|under|o|u)\\s*(\\d+(?:\\.\\d+)?)'+ODDS_TAIL,'i');
   const reML=new RegExp('^(?:\\(\\d+\\)\\s*)?(.*?[A-Za-z].*?)\\s+(?:ml|money\\s*line)'+ODDS_TAIL,'i');
@@ -905,12 +953,23 @@ const CWI=(function(){
       if(parts.length>1&&parts.every(p=>labelOf(p)||reMoney.test(p)||reAmer.test(p)))parts.forEach(p=>lines.push(p));
       else if(parts.length)lines.push(parts.join(' '));
     });
-    const toks=lines.map(s=>{
+    /* The heading wraps onto the next line or two: "... T-TIES WED" then "LOSE (3 Teams) (3 Teams) 12/2 4:59 PM". */
+    const heads=[];
+    for(let i=0;i<lines.length;i++){
+      let s=lines[i];
+      if(reTik.test(s)){
+        for(let k=0;k<2&&i+1<lines.length&&!legOf(lines[i+1])&&!reTik.test(lines[i+1])&&lines[i+1].length<80&&/\(\s*\d+\s*teams?\s*\)|^(?:lose|loses|win|wins|push)\b|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}/i.test(lines[i+1]);k++){s+=' '+lines[++i]}
+      }
+      heads.push(s);
+    }
+    const toks=heads.map(s=>{
       let v;
+      if((v=tikOf(s)))return {t:'TIK',v:v,s:s};
+      if((v=legOf(s)))return {t:'LEG',v:v,s:s};
       if((v=kindOf(s)))return {t:'KIND',v:v,s:s};
       if((v=footOf(s)))return {t:'FOOT',v:v,s:s};
       if((v=labelOf(s)))return {t:'LABEL',v:v,s:s};
-      if((v=reMoney.exec(s)))return {t:'MONEY',v:num(v[1]),s:s};
+      if((v=reMoney.exec(s)))return {t:'MONEY',v:num(v[1]||v[2]),s:s};
       if((v=reAmer.exec(s)))return {t:'AMER',v:amerNum(v),s:s};
       if(RESULT.test(s))return {t:'RESULT',v:s.toLowerCase().replace(/^(won)$/,'win').replace(/^(lost)$/,'loss'),s:s};
       if((v=gameOf(s)))return {t:'GAME',v:v,s:s};
@@ -946,7 +1005,7 @@ const CWI=(function(){
     const now=(opt&&opt.now)||new Date();
     const toks=tokenize(text);
     const tickets=[];let cur=null,leg=null,pend=[],footRun=false,pre={};
-    const start=()=>{cur={hint:null,points:null,pleaser:false,legs:[],stake:null,odds:null,win:null,pay:null,sawFoot:false};tickets.push(cur);leg=null;pend=[];footRun=false;pre={}};
+    const start=()=>{cur={hint:null,points:null,pleaser:false,legs:[],stake:null,odds:null,win:null,pay:null,sawFoot:false,ref:null,rule:null,expect:null,label:'',placed:null};tickets.push(cur);leg=null;pend=[];footRun=false;pre={}};
     /* A ticket is finished once its footer (stake, odds, to win) has been read. The next pick or ticket heading starts a new one. */
     const done=()=>!!cur&&cur.sawFoot&&!pend.length&&cur.stake!=null;
     const open=()=>{if(!cur||done())start()};
@@ -961,6 +1020,22 @@ const CWI=(function(){
           if(tk.v.k==='pleaser'){cur.hint='teaser';cur.pleaser=true}else cur.hint=tk.v.k;
           if(tk.v.points!=null)cur.points=tk.v.points;
           break;
+        case 'TIK':{
+          if(!cur||done()||cur.legs.length)start();
+          const h=tk.v;
+          cur.ref=h.ref;cur.rule=h.rule;cur.expect=h.expect;cur.label=h.label;
+          if(h.kind)cur.hint=/^pleaser/.test(h.kind)?'teaser':/^(straight|single)/.test(h.kind)?'single':h.kind;
+          if(h.kind==='pleaser')cur.pleaser=true;
+          if(h.date)cur.placed={date:h.date,time:h.time};
+          break}
+        case 'LEG':{
+          open();
+          const L=tk.v;
+          leg=newLeg(L.sel);
+          leg.awayName=L.awayName;leg.homeName=L.homeName;leg.result=L.result;leg.lgs=L.lgs;leg.rot=L.rot;leg.unsure=L.unsure;
+          if(L.unsupported)leg.unsupported=L.unsupported;
+          if(cur.placed)leg.placed=cur.placed;
+          pre={};cur.legs.push(leg);break}
         case 'SEL':
           open();leg=newLeg(tk.v);
           /* Some layouts print the game and its time above the pick (Bovada's straight bets). */
@@ -1017,6 +1092,10 @@ const CWI=(function(){
 
   function fixLeg(l,now){
     if(l.date){l.date={y:yearFor(l.date,now),m:l.date.m,d:l.date.d}}
+    if(l.placed){
+      const d=l.placed.date,y=yearFor(d,now),t=l.placed.time;
+      l.after=new Date(y,d.m-1,d.d,t?t.h:0,t?t.mi:0).getTime();
+    }
   }
   function derive(t){
     /* The printed amounts can fill in what the page left out, and let the app check its own math. */
@@ -1034,7 +1113,9 @@ const CWI=(function(){
     if(tk.hint==='other'){const t=base();t.kind='other';t.legs=tk.legs;t.unsupported='Round robins, if bets and reverses can’t be imported yet.';return [t]}
     const t=base();
     t.stake=tk.stake;t.odds=tk.odds;t.win=tk.win;t.pay=tk.pay;t.points=tk.points;t.pleaser=tk.pleaser;t.legs=tk.legs;
-    if(tk.hint==='teaser'){t.kind='teaser'}
+    t.ref=tk.ref;t.rule=tk.rule;t.expect=tk.expect;t.label=tk.label;
+    if(tk.expect&&tk.expect!==n)t.notes.push('The ticket says '+tk.expect+' teams, but '+n+' were read. Check that no pick is missing.');
+    if(tk.hint==='teaser'){t.kind='teaser';if(t.points==null&&tk.ref)t.pointsGuess=true}
     else if(tk.hint==='parlay'&&n>=2){t.kind='parlay'}
     else if(n===1||tk.hint==='single'||tk.hint==='parlay'){
       if(n>1){
@@ -1100,6 +1181,7 @@ const CWI=(function(){
       if(s<0.55)return;
       let tie=0;
       if(want!=null&&c.g.start){const d=Math.abs(Date.parse(c.g.start)-want);tie=-Math.min(d,864e5)/864e7}
+      else if(leg.after!=null&&c.g.start){const d=Date.parse(c.g.start)-leg.after;tie=d<-144e5?-0.3:-Math.min(d,6048e5)/6048e6}
       const v=s+tie;
       if(!best||v>bs){best=c;bs=v}
     });
@@ -1112,7 +1194,7 @@ const CWI=(function(){
     return a>h?'away':'home';
   }
   function fingerprint(t){
-    const s=[t.kind,t.points==null?'':t.points,t.stake==null?'':t.stake,t.odds==null?'':t.odds].concat(t.legs.map(l=>
+    const s=[t.kind,t.points==null?'':t.points,t.stake==null?'':t.stake,t.odds==null?'':t.odds].concat(t.ref?['#'+t.ref]:[]).concat(t.legs.map(l=>
       [toks2(l.selName).join(''),l.type,l.side||'',l.line==null?'':l.line,l.date?l.date.m+'-'+l.date.d:'',l.time?l.time.h+':'+l.time.mi:'',toks2(l.awayName||'').join('')].join('~'))).join('|');
     let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
     return String(h>>>0)+':'+s.length;
@@ -1247,7 +1329,105 @@ const CWI=(function(){
   }
   function fromScreens(texts){return stitch(texts.map(ocrLines)).join('\n')}
 
-  return {parse,tokenize,teamScore,bestGame,sideOf,fingerprint,toks:toks2,ocrLines,stitch,fromScreens};
+
+  /* ---- the ½ sign ----
+     Some books print a half point as the ½ character. The screenshot reader turns it into marks like 41% or 26" or drops it, so each line of text is checked against the
+     picture itself: a small 1 sitting in the top half of the line next to a tall stroke is a ½. The number before it gets .5 added.
+     lines: [{x0,y0,x1,y1,words:[{text,x0,y0,x1,y1}]}], lum: the picture's brightness (one byte a pixel), W and H its size. */
+function halfFix(lines,lum,W,H){
+  const out=[];let fixed=0;
+  lines.forEach(L=>{
+    const words=(L.words||[]).map(w=>({text:w.text,x0:w.x0,y0:w.y0,x1:w.x1,y1:w.y1}));
+    const text=()=>words.map(w=>w.text).join(' ');
+    const bail=()=>out.push({text:text(),fixed:false});
+    if(!words.length||!/[+\-−–]|\b(?:over|under)\b/i.test(text()))return bail();
+    const x0=Math.max(0,Math.floor(L.x0)-3),x1=Math.min(W,Math.ceil(L.x1)+3),y0=Math.max(0,Math.floor(L.y0)-4),y1=Math.min(H,Math.ceil(L.y1)+4);
+    const w=x1-x0,h=y1-y0;
+    if(w<20||h<8)return bail();
+    let mn=255,mx=0;const hist=new Array(256).fill(0);
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const v=lum[y*W+x];hist[v]++;if(v<mn)mn=v;if(v>mx)mx=v}
+    if(mx-mn<50)return bail();
+    let c=0,bg=0;for(let v=0;v<256;v++){c+=hist[v];if(c>=w*h/2){bg=v;break}}
+    const thr=(mx-mn)*0.4;
+    const ink=new Uint8Array(w*h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)ink[y*w+x]=Math.abs(lum[(y0+y)*W+x0+x]-bg)>thr?1:0;
+    /* connected pieces of ink */
+    const lab=new Int32Array(w*h);const comps=[];
+    const stack=[];
+    for(let i=0;i<w*h;i++){
+      if(!ink[i]||lab[i])continue;
+      const id=comps.length+1;let a=1e9,b=-1,cc=1e9,d=-1,n=0;
+      stack.push(i);lab[i]=id;
+      while(stack.length){
+        const p=stack.pop(),py=(p/w)|0,px=p-py*w;n++;
+        if(px<a)a=px;if(px>b)b=px;if(py<cc)cc=py;if(py>d)d=py;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const nx=px+dx,ny=py+dy;
+          if(nx<0||ny<0||nx>=w||ny>=h)continue;
+          const q=ny*w+nx;
+          if(ink[q]&&!lab[q]){lab[q]=id;stack.push(q)}
+        }
+      }
+      comps.push({x0:a+x0,x1:b+x0+1,y0:cc+y0,y1:d+y0+1,n:n});
+    }
+    const big=comps.filter(k=>k.y1-k.y0>=3);
+    /* letter and digit height: the tall pieces inside real words */
+    const wordsAlnum=words.filter(k=>/[A-Za-z0-9]/.test(k.text));
+    const inWords=big.filter(k=>wordsAlnum.some(q=>(k.x0+k.x1)/2>=q.x0-2&&(k.x0+k.x1)/2<=q.x1+2));
+    if(inWords.length<3)return bail();
+    const hs=inWords.map(k=>k.y1-k.y0).sort((p,q)=>p-q);
+    const top=hs[hs.length-1];
+    const tall=inWords.filter(k=>k.y1-k.y0>=top*0.9);
+    const capH=tall.map(k=>k.y1-k.y0).sort((p,q)=>p-q)[tall.length>>1];
+    const capTop=tall.map(k=>k.y0).sort((p,q)=>p-q)[tall.length>>1];
+    const nums=big.filter(k=>{const kh=k.y1-k.y0,kw=k.x1-k.x0;return kh>=capH*0.45&&kh<=capH*0.75&&kw>=capH*0.15&&Math.abs(k.y0-capTop)<=capH*0.12});
+    const fixes=[];
+    nums.forEach(n=>{
+      const body=big.find(k=>k!==n&&k.y1-k.y0>=capH*0.85&&k.x0<n.x1&&k.x1>n.x0);
+      if(!body)return;
+      const gl=Math.min(n.x0,body.x0),gr=Math.max(n.x1,body.x1);
+      /* whole digits just left of it */
+      let nd=0,edge=gl;
+      big.filter(k=>k.x1<=gl+2&&k!==n&&k!==body).sort((p,q)=>q.x1-p.x1).some(k=>{
+        if(k.y1-k.y0>=capH*0.85&&edge-k.x1<=capH*0.6){nd++;edge=k.x0;return false}
+        return true;
+      });
+      fixes.push({gl:gl,gr:gr,nd:nd});
+    });
+    fixes.forEach(f=>{
+      let wi=words.findIndex(q=>q.x1>=f.gl-2&&q.x0<=f.gr);
+      if(wi<0){
+        let best=-1,bd=1e9;
+        words.forEach((q,i)=>{const d=f.gl-q.x1;if(d>=-2&&d<bd&&d<=capH*1.2){bd=d;best=i}});
+        wi=best;
+      }
+      if(wi<0)return;
+      const q=words[wi];
+      const m=/^(.*?)([+\-−–]?)(\d*)(.*)$/.exec(q.text);
+      const digs=q.text.replace(/\D/g,'');
+      let ip;
+      if(f.nd===0)ip='0';
+      else if(digs.length>=f.nd)ip=digs.slice(0,f.nd);
+      else return;
+      if(f.nd===0&&!/^[+\-−–]?[^A-Za-z0-9]*$/.test(q.text))return;
+      /* a sign printed as its own word stays as it is */
+      const sign=m[2];
+      const pre=(sign||m[3])?m[1]:q.text;
+      q.text=pre+sign+ip+'.5';
+      fixed++;
+    });
+    out.push({text:text(),fixed:fixes.length>0});
+  });
+  return {lines:out,fixed:fixed};
+}
+
+  /* Some books don't print a teaser's points, so the app remembers what the person confirmed for each kind of heading. */
+  function ptsKey(t){
+    const lab=String(t.label||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^s(?=team)/,'3');
+    return (t.expect||t.legs.length)+':'+lab;
+  }
+
+  return {parse,tokenize,teamScore,bestGame,sideOf,fingerprint,toks:toks2,ocrLines,stitch,fromScreens,halfFix,ptsKey};
 })();
 </script>
 
@@ -1294,7 +1474,8 @@ function normalize(d){
     seen:d.seen&&typeof d.seen==='object'&&!Array.isArray(d.seen)?d.seen:{},
     seenScores:d.seenScores&&typeof d.seenScores==='object'&&!Array.isArray(d.seenScores)?d.seenScores:{},
     log:Array.isArray(d.log)?d.log.filter(a=>a&&a.title).slice(0,60):[],
-    lastPoints:d.lastPoints||13,lastPush:d.lastPush||'reduce',lastTeaserOdds:d.lastTeaserOdds||'',lastEnterAs:d.lastEnterAs||'teased'};
+    lastPoints:d.lastPoints||13,lastPush:d.lastPush||'reduce',lastTeaserOdds:d.lastTeaserOdds||'',lastEnterAs:d.lastEnterAs||'teased',
+    teaserPts:d.teaserPts&&typeof d.teaserPts==='object'&&!Array.isArray(d.teaserPts)?d.teaserPts:{}};
 }
 let storageOK=true;
 function loadLocal(){
@@ -2224,20 +2405,29 @@ function impPrep(res){
   return res.tickets.map(t=>{
     const fp=CWI.fingerprint(t);
     const dup=S.bets.some(b=>b.imp===fp)||S.history.some(r=>r.imp===fp);
+    const pk=t.pointsGuess?CWI.ptsKey(t):'',rem=pk?S.teaserPts[pk]:null;
     return {kind:t.kind,fp:fp,dup:dup,unsupported:t.unsupported||'',notes:t.notes.slice(),win:t.win,pleaser:t.pleaser,
-      pointsStr:t.points==null?'':String(t.points),stakeStr:t.stake==null?'':String(t.stake),oddsStr:t.odds==null?'':String(t.odds),
+      push:t.kind==='teaser'?(t.rule&&/^(lose|reduce|refund)$/.test(t.rule)?t.rule:S.lastPush||'reduce'):null,ptsKey:pk,ptsGuess:!!pk&&rem==null,
+      pointsStr:t.points!=null?String(t.points):pk?String(rem!=null?rem:10):'',stakeStr:t.stake==null?'':String(t.stake),oddsStr:t.odds==null?'':String(t.odds),
       oddsAssumed:t.oddsAssumed,oddsDerived:t.oddsDerived,include:!dup&&!t.unsupported,
       legs:t.legs.map(l=>({selName:l.selName,type:l.type,side:l.side,lineStr:impLineStr(l),
         oddsStr:l.odds==null?(l.type==='moneyline'?'':'-110'):String(l.odds),oddsGuess:l.odds==null&&l.type!=='moneyline',
         result:l.result,awayName:l.awayName,homeName:l.homeName,loose:l.loose,date:l.date,time:l.time,unsupported:l.unsupported,
-        game:null,lg:null,open:null}))};
+        after:l.after==null?null:l.after,lgs:l.lgs||null,unsure:!!l.unsure,game:null,lg:null,open:null}))};
   });
 }
 function impDs(l,off){
+  if(!l.date&&l.after!=null){
+    if(off!==0)return [];
+    const b=new Date(l.after),day=new Date(b.getFullYear(),b.getMonth(),b.getDate()),out=[];
+    for(let k=0;k<=7;k++)out.push(ymd(addDays(day,k)));
+    return out;
+  }
   if(l.date)return [ymd(addDays(new Date(l.date.y,l.date.m-1,l.date.d),off))];
   if(off!==0)return [];
   const now=new Date(),out=[];for(let k=-1;k<=6;k++)out.push(ymd(addDays(now,k)));return out;
 }
+const impLgs=(l,lgs)=>l.lgs?lgs.filter(x=>l.lgs.indexOf(x)>=0):lgs;
 async function impDay(lg,ds){
   const k=lg+'|'+ds;
   if(k in IMR)return IMR[k];
@@ -2264,12 +2454,12 @@ async function impMatch(){
     const todo=legs.filter(l=>!l.game);
     if(!todo.length)break;
     const jobs={};
-    todo.forEach(l=>impDs(l,off).forEach(ds=>lgs.forEach(lg=>{jobs[lg+'|'+ds]=[lg,ds]})));
+    todo.forEach(l=>impDs(l,off).forEach(ds=>impLgs(l,lgs).forEach(lg=>{jobs[lg+'|'+ds]=[lg,ds]})));
     await Promise.all(Object.keys(jobs).map(k=>impDay(jobs[k][0],jobs[k][1])));
     if(gen!==IM.gen)return;
     todo.forEach(l=>{
       const cands=[];
-      impDs(l,off).forEach(ds=>lgs.forEach(lg=>{(IMR[lg+'|'+ds]||[]).forEach(g=>cands.push({lg:lg,g:g}))}));
+      impDs(l,off).forEach(ds=>impLgs(l,lgs).forEach(lg=>{(IMR[lg+'|'+ds]||[]).forEach(g=>cands.push({lg:lg,g:g}))}));
       const best=CWI.bestGame(l,cands);
       if(best){l.game=best;impPickSide(l)}
     });
@@ -2318,7 +2508,11 @@ function impCheck(t){
   if(t.oddsAssumed)warn.push('The odds weren’t in the pasted text, so '+MINUS+'110 is assumed. Change it if your ticket differs.');
   if(t.oddsDerived)warn.push('The odds were worked out from the stake and the amount to win.');
   if(t.kind==='parlay'&&t.legs.some(l=>l.oddsGuess&&l.oddsStr==='-110'))warn.push('Some leg odds weren’t in the pasted text, so '+MINUS+'110 is assumed for them.');
+  if(t.ptsGuess)warn.push('This sportsbook doesn’t print the teaser points, so '+(t.pointsStr||'10')+' is assumed. Check it against your ticket; the app remembers what you add.');
   t.legs.forEach((l,i)=>{
+    if(l.unsure)warn.push('Leg '+(i+1)+': the half point (½) on this line may not have been read correctly. Check the line.');
+    const lv=parseNum(l.lineStr);
+    if(l.type==='spread'&&lv!=null&&Math.abs(lv)>=60)warn.push('Leg '+(i+1)+': a line of '+CW.line(lv)+' looks too big. Check it.');
     const r=impLegResult(l);
     if(r&&r!==l.result)warn.push('Leg '+(i+1)+': your sportsbook says '+l.result+', but the final score gives a '+r+' with this line. Check the line and the pick.');
   });
@@ -2376,7 +2570,9 @@ function impTicketHTML(t,ti){
   const title=t.kind==='teaser'?(pts?CW.plain(pts)+'-point ':'')+(t.pleaser?'pleaser':'teaser'):t.kind==='parlay'?t.legs.length+'-leg parlay':t.kind==='single'?'Single bet':'Bet';
   const at='data-ti="'+ti+'"';
   let f='';
-  if(t.kind==='teaser')f+='<div style="margin-bottom:8px"><label class="plab" for="ip'+ti+'">Teaser points</label><div class="field"><input id="ip'+ti+'" data-f="points" '+at+' type="text" inputmode="decimal" autocomplete="off" value="'+esc(t.pointsStr)+'"><span class="unit">points</span></div></div>';
+  if(t.kind==='teaser')f+='<div style="margin-bottom:8px"><label class="plab" for="ip'+ti+'">Teaser points</label><div class="field"><input id="ip'+ti+'" data-f="points" '+at+' type="text" inputmode="decimal" autocomplete="off" value="'+esc(t.pointsStr)+'"><span class="unit">points</span></div></div>'
+    +'<div style="margin-bottom:8px"><div class="plab">If a leg lands on its number</div><div class="seg" role="group" aria-label="If a leg lands on its number">'
+    +['lose','reduce','refund'].map(k=>'<button type="button" data-a="tpush" data-v="'+k+'" '+at+' aria-pressed="'+(t.push===k)+'">'+{lose:'Loses',reduce:'Drops out',refund:'Refunds'}[k]+'</button>').join('')+'</div></div>';
   f+='<div class="two"><div><label class="plab" for="io'+ti+'">'+(t.kind==='parlay'?'Ticket odds (optional)':'Odds')+'</label><div class="field"><button type="button" data-a="sign" data-f="odds" '+at+' aria-label="Switch between plus and minus">&plusmn;</button><input id="io'+ti+'" data-f="odds" '+at+' type="text" inputmode="numeric" autocomplete="off" placeholder="'+(t.kind==='parlay'?'Auto':'-110')+'" value="'+esc(t.oddsStr)+'"></div></div>'
     +'<div><label class="plab" for="is'+ti+'">Stake</label><div class="field"><input id="is'+ti+'" data-f="stake" '+at+' type="text" inputmode="decimal" autocomplete="off" placeholder="$ optional" value="'+esc(t.stakeStr)+'"></div></div></div>';
   const body=t.unsupported?'':'<ul class="ilist">'+t.legs.map((l,li)=>impLegHTML(t,l,ti,li)).join('')+'</ul>'+f;
@@ -2475,6 +2671,27 @@ async function impPrepImage(f){
     return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error('blob')),'image/png'));
   }catch(e){return f}
 }
+/* A printed ½ comes out of the reader as marks like 41% or 26" (or nothing), so each line is checked against the picture itself. See CWI.halfFix. */
+async function impHalves(img,r,tx){
+  const lines=[];
+  ((r&&r.data&&r.data.blocks)||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>{
+    lines.push({x0:l.bbox.x0,y0:l.bbox.y0,x1:l.bbox.x1,y1:l.bbox.y1,words:(l.words||[]).map(q=>({text:q.text,x0:q.bbox.x0,y0:q.bbox.y0,x1:q.bbox.x1,y1:q.bbox.y1}))});
+  })));
+  if(!lines.length)return tx;
+  /* The sign is small, so a picture narrower than about 1500 pixels is enlarged for this check, and the line boxes are scaled to match. */
+  const bmp=await createImageBitmap(img),cv=document.createElement('canvas');
+  const k=bmp.width<1500?1500/bmp.width:1;
+  cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+  const cx=cv.getContext('2d',{willReadFrequently:true});
+  cx.imageSmoothingQuality='high';
+  cx.drawImage(bmp,0,0,cv.width,cv.height);
+  if(bmp.close)bmp.close();
+  if(k!==1)lines.forEach(l=>{['x0','y0','x1','y1'].forEach(f=>{l[f]*=k});l.words.forEach(q=>['x0','y0','x1','y1'].forEach(f=>{q[f]*=k}))});
+  const d=cx.getImageData(0,0,cv.width,cv.height).data,lum=new Uint8Array(cv.width*cv.height);
+  for(let i=0,j=0;j<lum.length;i+=4,j++)lum[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+  const res=CWI.halfFix(lines,lum,cv.width,cv.height);
+  return res.fixed?res.lines.map(l=>l.text).join('\n'):tx;
+}
 async function impShots(files){
   files=Array.prototype.slice.call(files||[]).filter(f=>/^image\//.test(f.type)||/\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
   if(!files.length){IM.shot.msg='Choose picture files (screenshots).';impFoot();return}
@@ -2497,8 +2714,10 @@ async function impShots(files){
       if(gone())return;
       set(files.length===1?'Reading the screenshot':'Reading screenshot '+(i+1)+' of '+files.length);
       const img=await impPrepImage(files[i]);
-      const r=await w.recognize(img);
-      texts.push(r&&r.data?r.data.text:'');
+      const r=await w.recognize(img,{},{text:true,blocks:true});
+      let tx=r&&r.data?r.data.text:'';
+      try{tx=await impHalves(img,r,tx)}catch(e){}
+      texts.push(tx);
     }
     if(gone())return;
     const txt=CWI.fromScreens(texts);
@@ -2531,8 +2750,8 @@ impGo.addEventListener('click',()=>{if(IM.step==='paste')impRead();else impCommi
 function impInput(t,l,f,val){
   if(f==='stake')t.stakeStr=val;
   else if(f==='odds')t.oddsStr=val;
-  else if(f==='points')t.pointsStr=val;
-  else if(f==='line')l.lineStr=val;
+  else if(f==='points'){t.pointsStr=val;t.ptsGuess=false}
+  else if(f==='line'){l.lineStr=val;l.unsure=false}
   else if(f==='lodds'){l.oddsStr=val;l.oddsGuess=false}
   else if(f==='away')l.awayName=val;
   else if(f==='home')l.homeName=val;
@@ -2565,6 +2784,7 @@ impBody.addEventListener('click',ev=>{
   const t=IM.tickets[+b.dataset.ti];if(!t)return;
   const l=b.dataset.li!=null?t.legs[+b.dataset.li]:null;
   if(a==='inc'){t.include=!t.include;impRefresh();return}
+  if(a==='tpush'){t.push=b.dataset.v;impRender();return}
   if(!l&&a!=='sign')return;
   if(a==='open'){l.open=!(l.open==null?!!impLegProblem(t,l,+b.dataset.li):l.open);impRender();return}
   if(a==='rm'){t.legs.splice(+b.dataset.li,1);impRender();return}
@@ -2614,7 +2834,10 @@ function impCommit(){
     });
     let bet;
     if(t.kind==='single')bet=Object.assign({id:id,created:t0+k,odds:odds,stake:stake>0?stake:0},legs[0]);
-    else if(t.kind==='teaser')bet={id:id,created:t0+k,kind:'teaser',points:parseNum(t.pointsStr),pleaser:t.pleaser,push:S.lastPush||'reduce',odds:odds,stake:stake>0?stake:0,legs:legs};
+    else if(t.kind==='teaser'){
+      bet={id:id,created:t0+k,kind:'teaser',points:parseNum(t.pointsStr),pleaser:t.pleaser,push:t.push||S.lastPush||'reduce',odds:odds,stake:stake>0?stake:0,legs:legs};
+      if(t.ptsKey)S.teaserPts[t.ptsKey]=bet.points;
+    }
     else bet={id:id,created:t0+k,kind:'parlay',odds:t.oddsStr.trim()===''?null:odds,stake:stake>0?stake:0,legs:legs};
     bet.imp=t.fp;
     made.push(bet);
