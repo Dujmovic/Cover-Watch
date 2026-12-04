@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Cover Watch</title>
-<meta name="cw-build" content="2026-11-27.6"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
+<meta name="cw-build" content="2026-12-04.1"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
@@ -370,6 +370,34 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 .alog li{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);border-left:6px solid var(--st-solid)}
 .alog li.none{display:block;border:0;padding:4px 2px;font-size:13px;color:var(--muted)}
 @media (max-width:370px){.num{font-size:34px}.tile .tl{font-size:10px}.pick{font-size:23px}.hdrbtn{padding:0 9px}}
+
+/* Import bets by pasting from a sportsbook */
+.impsteps{margin:0 0 12px;padding:0 0 0 20px;font-size:14px;color:var(--muted)}
+.impsteps li{margin:0 0 3px}
+#impText{display:block;width:100%;min-height:190px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.imptk{margin:0 0 14px;padding:12px 12px 4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.imptk.off .ilist,.imptk.off .two{opacity:.6}
+.imptk .th{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px}
+.imptk .th b{font:800 22px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.imptk .th span{font-size:12px;color:var(--muted)}
+.imptk .sw{margin-top:8px;border-bottom:0;border-top:1px solid var(--line)}
+.imptk .two>div,.imptk .field{min-width:0}
+.imptk .field input{width:100%}
+.ilist{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
+.ilist li{border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 10px}
+.ilh{display:flex;align-items:center;gap:6px}
+.ilm{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 0;border:0;background:none;text-align:left}
+.ilm .it{min-width:0;flex:1}
+.ilm .it b{display:block;font:800 18px/1.1 var(--display);letter-spacing:.02em;overflow-wrap:anywhere}
+.ilm .it span{display:block;margin-top:2px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.ilx{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--idle-bg);font-size:20px;line-height:1}
+.ilp{margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--loss)}
+.ile{padding:2px 4px 10px 0}
+.ile .seg button{min-height:46px}
+.ile .btnrow{margin-top:6px}
+.imsg{margin:0 0 4px;min-height:0;font-size:13px;color:var(--muted)}
+.imsg:empty{display:none}
+.imsg.bad{color:var(--loss);font-weight:700}
 </style>
 </head>
 <body>
@@ -396,6 +424,7 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" hidden>
   <div class="sheet-head"><h2 id="sheetTitle">Add a bet</h2><button id="sheetClose" class="x" type="button" aria-label="Close">&times;</button></div>
   <div class="sheet-body">
+    <button id="impOpen" class="secondary" type="button" style="margin-bottom:14px">Paste bets from a sportsbook</button>
     <fieldset><legend>Kind of bet</legend><div id="modeSeg" class="seg" role="group" aria-label="Kind of bet"></div></fieldset>
 
     <div id="teaserSetup" hidden>
@@ -470,6 +499,12 @@ textarea.bk{width:100%;min-height:96px;padding:10px 12px;border-radius:12px;bord
 <section id="stats" class="sheet" role="dialog" aria-modal="true" aria-labelledby="statsTitle" tabindex="-1" hidden>
   <div class="sheet-head"><h2 id="statsTitle">Stats</h2><button id="statsClose" class="x" type="button" aria-label="Close">&times;</button></div>
   <div id="statsBody" class="sheet-body"></div>
+</section>
+
+<section id="imp" class="sheet" role="dialog" aria-modal="true" aria-labelledby="impTitle" tabindex="-1" hidden>
+  <div class="sheet-head"><h2 id="impTitle">Import bets</h2><button id="impClose" class="x" type="button" aria-label="Close">&times;</button></div>
+  <div id="impBody" class="sheet-body"></div>
+  <div class="sheet-foot"><button id="impGo" class="primary" type="button" disabled>Read bets</button><p id="impMsg" class="under" role="status"></p></div>
 </section>
 
 <section id="more" class="sheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle" tabindex="-1" hidden>
@@ -761,6 +796,316 @@ const CW=(function(){
 })();
 </script>
 
+<script id="importer">
+/* Reads text copied from a sportsbook's list of bets and returns tickets with their legs. No DOM here, so it can be tested on its own.
+   The Bovada layout was written against a real pasted teaser: pick, [result], market, game, date, time for each leg, then STAKE, ODDS, TO WIN.
+   Other sites go through the same reader, which recognises each piece by its shape (pick, market, game, date, stake, odds) and not by site.
+   Nothing it reads is trusted: the app shows every ticket for a check before anything is added. */
+const CWI=(function(){
+  const clean=s=>String(s==null?'':s)
+    .replace(/[−‒–—]/g,'-').replace(/(\d)\s*½/g,'$1.5').replace(/½/g,'0.5')
+    .replace(/[   ]/g,' ').replace(/[​-‍﻿]/g,'');
+  const num=s=>parseFloat(String(s).replace(/,/g,''));
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  const c2=n=>Math.round(n*100)/100;
+
+  /* ---- what one line of text is ---- */
+  const reMoney=/^\$\s*([\d,]+(?:\.\d{1,2})?)$/;
+  const reAmer=/^(?:([+-]\d{3,4})|(even|evens|ev))$/i;
+  const LAB=[
+    ['stake',/^(?:total\s+)?(?:stake|wager|risk|bet\s*amount|amount\s*risked|wagered)$/i],
+    ['odds',/^(?:total\s+|ticket\s+)?(?:odds|price)$/i],
+    ['win',/^(?:to\s*win|potential\s*win(?:nings)?|win\s*amount)$/i],
+    ['pay',/^(?:payout|to\s*pay|potential\s*payout|total\s*payout|return)$/i]
+  ];
+  const labelOf=s=>{for(let i=0;i<LAB.length;i++)if(LAB[i][1].test(s))return LAB[i][0];return null};
+  const amerNum=m=>m[1]?parseInt(m[1],10):100;
+  const RESULT=/^(win|won|loss|lost|push|void|pending|open|cancelled|canceled|graded)$/i;
+
+  function footOf(s){
+    const out={};let any=false,m;
+    if((m=/^\$\s*([\d,]+(?:\.\d{1,2})?)\s*(?:to\s*win|wins?)\s*\$\s*([\d,]+(?:\.\d{1,2})?)$/i.exec(s))){out.stake=num(m[1]);out.win=num(m[2]);return out}
+    if((m=/(?:total\s+)?(?:stake|wager|risk|bet\s*amount|bet)\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.stake=num(m[1]);any=true}
+    if((m=/to\s*win\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.win=num(m[1]);any=true}
+    if((m=/(?:payout|to\s*pay)\s*[:\-]?\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s))){out.pay=num(m[1]);any=true}
+    if((m=/\bodds\s*[:\-]?\s*(?:([+-]\d{3,4})|(even|ev))\b/i.exec(s))){out.odds=m[1]?parseInt(m[1],10):100;any=true}
+    return any?out:null;
+  }
+  function kindOf(s){
+    let m;
+    if((m=/^(?:teased|teaser)\s+(\d+(?:\.\d)?)\s*(?:points?|pts?)\b/i.exec(s)))return {k:'teaser',points:num(m[1])};
+    if((m=/^(\d+(?:\.\d)?)\s*[- ]?\s*(?:points?|pts?)\s+(teaser|pleaser)\b/i.exec(s)))return {k:m[2].toLowerCase(),points:num(m[1])};
+    if((m=/^(\d+)\s*[- ]?\s*(?:team|leg|pick)s?\s+(parlay|teaser|pleaser)\b/i.exec(s)))return {k:m[2].toLowerCase(),points:null};
+    if((m=/^(teaser|pleaser|parlay|straight(?:\s+bet)?|single(?:\s+bet)?|round\s*robin|if\s*bet|reverse|action\s*reverse)\b(.*)$/i.exec(s))){
+      const w=m[1].toLowerCase().replace(/\s+/g,' ');
+      const k=/^(straight|single)/.test(w)?'single':/robin|if bet|reverse/.test(w)?'other':w;
+      const pm=/(\d+(?:\.\d)?)\s*(?:points?|pts?)/i.exec(m[2]);
+      return {k:k,points:pm?num(pm[1]):null};
+    }
+    return null;
+  }
+  function gameOf(s){
+    const m=/^(?:\(\d+\)\s*|#\d+\s*)?(.+?)\s+(@|at|vs\.?|v)\s+(?:\(\d+\)\s*|#\d+\s*)?(.+)$/i.exec(s);
+    if(!m)return null;
+    const a=m[1].trim(),h=m[3].trim();
+    const ok=x=>/[A-Za-z]{3}/.test(x)&&!/[:\/]/.test(x)&&x.split(' ').length<=7;
+    if(!ok(a)||!ok(h))return null;
+    return {away:a,home:h,loose:m[2]!=='@'};
+  }
+  const reTime=/(\d{1,2}):(\d{2})\s*([ap])\.?m\.?/i;
+  const reDateN=/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/;
+  const reDateT=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/i;
+  const fullYear=y=>{const n=parseInt(y,10);return n<100?2000+n:n};
+  function dtOf(line){
+    let s=line,time=null,date=null,m;
+    if((m=reTime.exec(s))){let h=(+m[1])%12;if(m[3].toLowerCase()==='p')h+=12;if(+m[1]>=1&&+m[1]<=12&&+m[2]<60){time={h:h,mi:+m[2]};s=s.replace(m[0],' ')}}
+    if((m=reDateN.exec(s))&&+m[1]>=1&&+m[1]<=12&&+m[2]>=1&&+m[2]<=31){date={m:+m[1],d:+m[2],y:m[3]?fullYear(m[3]):null};s=s.replace(m[0],' ')}
+    else if((m=reDateT.exec(s))){date={m:MON[m[1].toLowerCase().slice(0,3)],d:+m[2],y:m[3]?+m[3]:null};s=s.replace(m[0],' ')}
+    if(!time&&!date)return null;
+    const rest=s.replace(/\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\b\.?/ig,' ').replace(/\b(?:[aecmp][sd]t|et|ct|mt|pt|utc|gmt)\b/ig,' ')
+      .replace(/\b(?:at|on|today|tomorrow|tonight|starts?|kickoff)\b/ig,' ').replace(/[,\-·|@]/g,' ').trim();
+    return rest===''?{date:date,time:time}:null;
+  }
+  const reMkt=/^(?:\(([^)]*)\)\s*)?((?:[a-z0-9.\/']+\s+){0,3}?)(point\s*spread|spread|run\s*line|puck\s*line|money\s*line|moneyline|total(?:\s+(?:points|runs|goals))?|totals|over\s*\/\s*under|o\s*\/\s*u)\s*(.*)$/i;
+  function mktOf(s){
+    if(s.length>48||/\d{2,}/.test(s.replace(/\([^)]*\)/,'')))return null;
+    const m=reMkt.exec(s);if(!m)return null;
+    const scope=(m[1]||'').trim(),pre=(m[2]||'').trim(),word=m[3].toLowerCase().replace(/\s+/g,' ');
+    const type=/spread|run line|puck line/.test(word)?'spread':/money/.test(word)?'moneyline':'total';
+    let why='';
+    if(scope&&!/^(game|full game|match|regulation|fg|full time|game lines?)$/i.test(scope))why=scope+' '+word+' bets';
+    if(pre&&!/^(alt(?:ernate|ernative)?(?:\s+lines?)?|main)$/i.test(pre))why=why||(pre+' '+word+' bets');
+    return {type:type,why:why?why+' aren’t supported':''};
+  }
+  const ODDS_TAIL='(?:\\s*\\(?\\s*(?:([+-]\\d{3,4})|(even|ev))\\s*\\)?)?$';
+  const reTot=new RegExp('^(?:\\(\\d+\\)\\s*)?(over|under|o|u)\\s*(\\d+(?:\\.\\d+)?)'+ODDS_TAIL,'i');
+  const reML=new RegExp('^(?:\\(\\d+\\)\\s*)?(.*?[A-Za-z].*?)\\s+(?:ml|money\\s*line)'+ODDS_TAIL,'i');
+  const reSpr=new RegExp('^(?:\\(\\d+\\)\\s*)?(.*?[A-Za-z].*?)\\s+(pk|pick\'?em|[+-]\\d+(?:\\.\\d+)?)'+ODDS_TAIL,'i');
+  function selOf(s){
+    let m;
+    if((m=reTot.exec(s)))return {type:'total',side:/^o/i.test(m[1])?'over':'under',line:num(m[2]),odds:m[3]?parseInt(m[3],10):(m[4]?100:null),name:''};
+    if((m=reML.exec(s)))return {type:'moneyline',line:0,odds:m[2]?parseInt(m[2],10):(m[3]?100:null),name:m[1].trim()};
+    if(s.indexOf('@')<0&&(m=reSpr.exec(s))){
+      const n=m[2].toLowerCase(),v=/^p/.test(n)?0:num(n),name=m[1].trim();
+      const o2=m[3]?parseInt(m[3],10):(m[4]?100:null);
+      if(o2==null&&Number.isInteger(v)&&Math.abs(v)>=100)return {type:'moneyline',line:0,odds:v,name:name};
+      if(Math.abs(v)>=100)return null;
+      return {type:'spread',line:v,odds:o2,name:name};
+    }
+    return null;
+  }
+  const stripRot=s=>s.replace(/^\(\d+\)\s*/,'').trim();
+
+  function tokenize(text){
+    const lines=[];
+    clean(text).split(/\r?\n/).forEach(l=>{
+      const parts=l.split('\t').map(p=>p.replace(/\s+/g,' ').trim()).filter(Boolean);
+      if(parts.length>1&&parts.every(p=>labelOf(p)||reMoney.test(p)||reAmer.test(p)))parts.forEach(p=>lines.push(p));
+      else if(parts.length)lines.push(parts.join(' '));
+    });
+    const toks=lines.map(s=>{
+      let v;
+      if((v=kindOf(s)))return {t:'KIND',v:v,s:s};
+      if((v=footOf(s)))return {t:'FOOT',v:v,s:s};
+      if((v=labelOf(s)))return {t:'LABEL',v:v,s:s};
+      if((v=reMoney.exec(s)))return {t:'MONEY',v:num(v[1]),s:s};
+      if((v=reAmer.exec(s)))return {t:'AMER',v:amerNum(v),s:s};
+      if(RESULT.test(s))return {t:'RESULT',v:s.toLowerCase().replace(/^(won)$/,'win').replace(/^(lost)$/,'loss'),s:s};
+      if((v=gameOf(s)))return {t:'GAME',v:v,s:s};
+      if((v=dtOf(s)))return {t:'DT',v:v,s:s};
+      if((v=mktOf(s)))return {t:'MKT',v:v,s:s};
+      if((v=selOf(s)))return {t:'SEL',v:v,s:s};
+      return {t:'TEXT',s:s};
+    });
+    /* A plain name followed by a moneyline market is a moneyline pick. */
+    toks.forEach((tk,i)=>{
+      if(tk.t!=='TEXT'||!/[A-Za-z]{2}/.test(tk.s))return;
+      let j=i+1;while(j<toks.length&&toks[j].t==='RESULT')j++;
+      if(toks[j]&&toks[j].t==='MKT'&&toks[j].v.type==='moneyline')tk.t='SEL',tk.v={type:'moneyline',line:0,odds:null,name:stripRot(tk.s)};
+    });
+    return toks;
+  }
+
+  function yearFor(d,now){
+    if(d.y)return d.y;
+    const y=now.getFullYear();let best=y,bd=1e18;
+    [y-1,y,y+1].forEach(c=>{const diff=Math.abs(new Date(c,d.m-1,d.d)-now);if(diff<bd){bd=diff;best=c}});
+    return best;
+  }
+  function newLeg(sel){
+    return {selName:stripRot(sel.name||''),type:sel.type,side:sel.type==='total'?sel.side:null,line:sel.line,odds:sel.odds==null?null:sel.odds,oddsFound:sel.odds!=null,
+      result:null,awayName:'',homeName:'',loose:false,date:null,time:null,unsupported:''};
+  }
+  function parse(text,opt){
+    const now=(opt&&opt.now)||new Date();
+    const toks=tokenize(text);
+    const tickets=[];let cur=null,leg=null,pend=[],footRun=false;
+    const start=()=>{cur={hint:null,points:null,pleaser:false,legs:[],stake:null,odds:null,win:null,pay:null,sawFoot:false};tickets.push(cur);leg=null;pend=[];footRun=false};
+    /* A ticket is finished once its footer (stake, odds, to win) has been read. The next pick or ticket heading starts a new one. */
+    const done=()=>!!cur&&cur.sawFoot&&!pend.length&&cur.stake!=null;
+    const open=()=>{if(!cur||done())start()};
+    const inFoot=()=>!!cur&&cur.legs.length>0&&(!done()||footRun);
+    toks.forEach(tk=>{
+      if(tk.t!=='LABEL'&&tk.t!=='FOOT'&&tk.t!=='MONEY'&&tk.t!=='AMER'&&tk.t!=='TEXT')footRun=false;
+      switch(tk.t){
+        case 'KIND':
+          if(!cur||done()||cur.legs.length)start();
+          if(tk.v.k==='pleaser'){cur.hint='teaser';cur.pleaser=true}else cur.hint=tk.v.k;
+          if(tk.v.points!=null)cur.points=tk.v.points;
+          break;
+        case 'SEL':
+          open();leg=newLeg(tk.v);cur.legs.push(leg);break;
+        case 'RESULT':
+          if(pend.length&&tk.v==='win'){pend.push('win');footRun=true;break}
+          if(leg&&!done()&&!leg.result&&/^(win|loss|push)$/.test(tk.v))leg.result=tk.v;
+          break;
+        case 'MKT':
+          if(leg&&!done()&&!leg.mkt){leg.mkt=tk.v.type;if(tk.v.why)leg.unsupported=tk.v.why}
+          break;
+        case 'GAME':
+          if(leg&&!done()&&!leg.awayName){leg.awayName=tk.v.away;leg.homeName=tk.v.home;leg.loose=tk.v.loose}
+          break;
+        case 'DT':
+          if(leg&&!done()){
+            if(tk.v.date&&!leg.date)leg.date=tk.v.date;
+            if(tk.v.time&&!leg.time)leg.time=tk.v.time;
+          }
+          break;
+        case 'LABEL':
+          if(inFoot()){pend.push(tk.v);cur.sawFoot=true;footRun=true}
+          break;
+        case 'FOOT':
+          if(inFoot()){
+            const f=tk.v;
+            if(f.stake!=null)cur.stake=f.stake;if(f.win!=null)cur.win=f.win;if(f.pay!=null)cur.pay=f.pay;if(f.odds!=null)cur.odds=f.odds;
+            cur.sawFoot=true;footRun=true;
+          }
+          break;
+        case 'MONEY':
+          if(inFoot()&&pend.length){
+            const i=['stake','win','pay'].map(k=>pend.indexOf(k)).filter(x=>x>=0).sort((a,b)=>a-b)[0];
+            if(i!=null){const k=pend.splice(i,1)[0];cur[k]=tk.v;footRun=true}
+          }
+          break;
+        case 'AMER':
+          if(inFoot()&&pend.length){
+            const i=pend.indexOf('odds');
+            if(i>=0){pend.splice(i,1);cur.odds=tk.v;footRun=true}
+          }else if(leg&&cur&&!done()&&!leg.oddsFound){leg.odds=tk.v;leg.oddsFound=true}
+          break;
+      }
+    });
+    const out=[];const notes=[];
+    tickets.forEach(tk=>finish(tk,now).forEach(t=>out.push(t)));
+    return {tickets:out,notes:notes,lines:toks.length};
+  }
+
+  function fixLeg(l,now){
+    if(l.date){l.date={y:yearFor(l.date,now),m:l.date.m,d:l.date.d}}
+  }
+  function derive(t){
+    /* The printed amounts can fill in what the page left out, and let the app check its own math. */
+    if(t.pay!=null&&t.win==null&&t.stake!=null&&t.pay>t.stake)t.win=c2(t.pay-t.stake);
+    if(t.odds==null&&t.stake>0&&t.win>0){
+      t.odds=t.win>=t.stake?Math.round(t.win/t.stake*100):-Math.round(t.stake/t.win*100);
+      t.oddsDerived=true;
+    }
+  }
+  function finish(tk,now){
+    const n=tk.legs.length;
+    tk.legs.forEach(l=>fixLeg(l,now));
+    const base=()=>({kind:'single',points:null,pleaser:false,stake:null,odds:null,win:null,legs:[],unsupported:'',notes:[],oddsAssumed:false,oddsDerived:false});
+    if(!n)return [];
+    if(tk.hint==='other'){const t=base();t.kind='other';t.legs=tk.legs;t.unsupported='Round robins, if bets and reverses can’t be imported yet.';return [t]}
+    const t=base();
+    t.stake=tk.stake;t.odds=tk.odds;t.win=tk.win;t.pay=tk.pay;t.points=tk.points;t.pleaser=tk.pleaser;t.legs=tk.legs;
+    if(tk.hint==='teaser'){t.kind='teaser'}
+    else if(tk.hint==='parlay'&&n>=2){t.kind='parlay'}
+    else if(n===1||tk.hint==='single'||tk.hint==='parlay'){
+      if(n>1){
+        /* Several straight bets with nothing joining them: each one is its own bet. */
+        return tk.legs.map(l=>{const s=base();s.legs=[l];s.odds=l.odds;s.notes.push('This bet’s stake wasn’t in the pasted text.');return s});
+      }
+      t.kind='single';
+    }else{
+      if(tk.stake!=null)t.kind='parlay';
+      else return tk.legs.map(l=>{const s=base();s.legs=[l];s.odds=l.odds;s.notes.push('This bet’s stake wasn’t in the pasted text.');return s});
+    }
+    derive(t);
+    if(t.kind==='single'&&t.odds==null&&t.legs[0].odds!=null)t.odds=t.legs[0].odds;
+    if(t.kind==='single'&&t.odds==null&&t.legs[0].type!=='moneyline'){t.odds=-110;t.oddsAssumed=true}
+    return [t];
+  }
+
+  /* ---- matching pasted names to a game ---- */
+  const ALIAS={ny:['new','york'],la:['los','angeles'],st:['saint'],nj:['new','jersey']};
+  function toks2(s){
+    const t=clean(s).toLowerCase().replace(/&/g,' and ').replace(/['’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);
+    const out=[];t.forEach(w=>{if(ALIAS[w])ALIAS[w].forEach(x=>out.push(x));else out.push(w)});
+    return out;
+  }
+  function cmp(P,F,N){
+    if(!P.length||!F.length)return 0;
+    if(P.join(' ')===F.join(' '))return 1;
+    const inF=P.every(w=>F.indexOf(w)>=0),inP=F.every(w=>P.indexOf(w)>=0);
+    if(inF)return 0.6+0.4*P.length/F.length;
+    if(inP)return 0.6+0.4*F.length/P.length;
+    if(N.length&&N.every(w=>P.indexOf(w)>=0)&&P.filter(w=>F.indexOf(w)<0).length<=1)return 0.55;
+    return 0;
+  }
+  function teamScore(p,t){
+    if(!t)return 0;
+    const P=toks2(p);if(!P.length)return 0;
+    const N=toks2(t.nick||'');
+    const names=[t.full,((t.loc||'')+' '+(t.nick||'')).trim(),t.name].filter(Boolean).map(toks2);
+    let best=0;
+    names.forEach(F=>{best=Math.max(best,cmp(P,F,N))});
+    const ab=String(t.abbr||'').toLowerCase();
+    if(ab){
+      if(P.length===1&&P[0]===ab)best=Math.max(best,0.9);
+      if(P.length>1&&P[0]===ab){const R=P.slice(1);names.forEach(F=>{best=Math.max(best,Math.min(0.9,cmp(R,F,N)))})}
+    }
+    return best;
+  }
+  function gameScore(leg,g){
+    if(leg.awayName&&leg.homeName){
+      const s1=Math.min(teamScore(leg.awayName,g.away),teamScore(leg.homeName,g.home));
+      const s2=leg.loose?Math.min(teamScore(leg.awayName,g.home),teamScore(leg.homeName,g.away)):0;
+      return Math.max(s1,s2);
+    }
+    if(leg.selName)return Math.max(teamScore(leg.selName,g.away),teamScore(leg.selName,g.home))*0.9;
+    return 0;
+  }
+  /* cands: [{lg, g}] where g has away and home teams ({abbr,name,full,loc,nick}) and a start time. */
+  function bestGame(leg,cands){
+    let best=null,bs=0;
+    const want=leg.date&&leg.time?new Date(leg.date.y,leg.date.m-1,leg.date.d,leg.time.h,leg.time.mi).getTime():null;
+    cands.forEach(c=>{
+      const s=gameScore(leg,c.g);
+      if(s<0.55)return;
+      let tie=0;
+      if(want!=null&&c.g.start){const d=Math.abs(Date.parse(c.g.start)-want);tie=-Math.min(d,864e5)/864e7}
+      const v=s+tie;
+      if(!best||v>bs){best=c;bs=v}
+    });
+    return best;
+  }
+  function sideOf(leg,g){
+    if(leg.type==='total')return leg.side;
+    const a=teamScore(leg.selName,g.away),h=teamScore(leg.selName,g.home);
+    if(Math.max(a,h)<0.5||Math.abs(a-h)<0.1)return null;
+    return a>h?'away':'home';
+  }
+  function fingerprint(t){
+    const s=[t.kind,t.points==null?'':t.points,t.stake==null?'':t.stake,t.odds==null?'':t.odds].concat(t.legs.map(l=>
+      [toks2(l.selName).join(''),l.type,l.side||'',l.line==null?'':l.line,l.date?l.date.m+'-'+l.date.d:'',l.time?l.time.h+':'+l.time.mi:'',toks2(l.awayName||'').join('')].join('~'))).join('|');
+    let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
+    return String(h>>>0)+':'+s.length;
+  }
+  return {parse,tokenize,teamScore,bestGame,sideOf,fingerprint,toks:toks2};
+})();
+</script>
+
 <script id="app-script">
 (function(){
 'use strict';
@@ -916,7 +1261,7 @@ function parseEspn(j){
     else if(t.state==='post'&&t.completed)status='final';
     const detail=status==='final'?'Final':(t.shortDetail||t.detail||'');
     const sc=c=>{if(status==='pre')return null;const n=Number(c.score);return isNaN(n)?null:n};
-    const team=(c,score)=>({abbr:c.team.abbreviation||c.team.shortDisplayName||'?',name:c.team.shortDisplayName||c.team.name||c.team.displayName||c.team.abbreviation,score,color:hex6(c.team.color),logo:safeLogo(c.team.logo||(c.team.logos&&c.team.logos[0]&&c.team.logos[0].href))});
+    const team=(c,score)=>({abbr:c.team.abbreviation||c.team.shortDisplayName||'?',name:c.team.shortDisplayName||c.team.name||c.team.displayName||c.team.abbreviation,full:c.team.displayName||'',loc:c.team.location||'',nick:c.team.name||'',score,color:hex6(c.team.color),logo:safeLogo(c.team.logo||(c.team.logos&&c.team.logos[0]&&c.team.logos[0].href))});
     let start=null;try{start=new Date(ev.date).toISOString()}catch(e){}
     out.push({id:String(ev.id),status,start,detail,away:team(away,sc(away)),home:team(home,sc(home))});
   });
@@ -1575,12 +1920,12 @@ function openSheet(){
   scrim.hidden=false;sheet.hidden=false;sheet.focus();
   ensureLeague(draft.league);
 }
-function closeSheet(){scrim.hidden=true;sheet.hidden=true;more.hidden=true;hist.hidden=true;statsSheet.hidden=true;$('#addBtn').focus()}
+function closeSheet(){scrim.hidden=true;sheet.hidden=true;more.hidden=true;hist.hidden=true;statsSheet.hidden=true;imp.hidden=true;$('#addBtn').focus()}
 $('#addBtn').addEventListener('click',openSheet);
 $('#sheetClose').addEventListener('click',closeSheet);
 $('#moreClose').addEventListener('click',closeSheet);
 scrim.addEventListener('click',closeSheet);
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&(!sheet.hidden||!more.hidden||!hist.hidden||!statsSheet.hidden))closeSheet()});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&(!sheet.hidden||!more.hidden||!hist.hidden||!statsSheet.hidden||!imp.hidden))closeSheet()});
 
 $('#modeSeg').addEventListener('click',ev=>{
   const b=ev.target.closest('[data-mode]');if(!b||b.dataset.mode===draft.kind)return;
@@ -1692,7 +2037,7 @@ function materialize(leg,seq){
   const l=JSON.parse(JSON.stringify(leg));
   if(l.manualSpec){
     const id='m'+Date.now().toString(36)+seq;
-    S.manual.push({id,league:l.league,start:null,status:'pre',detail:'',updatedAt:null,away:{abbr:l.manualSpec.away.abbr,name:l.manualSpec.away.name,score:0},home:{abbr:l.manualSpec.home.abbr,name:l.manualSpec.home.name,score:0}});
+    S.manual.push({id,league:l.league,start:l.manualSpec.start||null,status:'pre',detail:'',updatedAt:null,away:{abbr:l.manualSpec.away.abbr,name:l.manualSpec.away.name,score:0},home:{abbr:l.manualSpec.home.abbr,name:l.manualSpec.home.name,score:0}});
     l.gameKey='man:'+id;delete l.manualSpec;delete l.snap;
   }
   return l;
@@ -1720,6 +2065,342 @@ $('#saveBet').addEventListener('click',()=>{
   save();closeSheet();render();$('#main').scrollTop=0;
   refresh().then(schedule);
 });
+
+/* ---------- import bets by pasting from a sportsbook ---------- */
+/* The person pastes what they copied from a sportsbook. CWI (the importer script) reads it into tickets and legs,
+   each leg is matched to a game on ESPN's scoreboard by date and team names, and everything is shown for a check before anything is added. */
+const imp=$('#imp'),impBody=$('#impBody'),impGo=$('#impGo');
+const IM={step:'paste',text:'',tickets:[],busy:false,net:false,gen:0};
+const IMR={};
+const IMPRO=['nfl','nba','nhl','mlb'],IMCOLL=['cfb','cbb'];
+const impLineStr=l=>l.type==='moneyline'?'':l.type==='total'?String(l.line):(l.line>0?'+':'')+String(l.line);
+const impOddsOk=s=>{const o=parseNum(s);return o!=null&&Number.isInteger(o)&&Math.abs(o)>=100};
+function impPrep(res){
+  return res.tickets.map(t=>{
+    const fp=CWI.fingerprint(t);
+    const dup=S.bets.some(b=>b.imp===fp)||S.history.some(r=>r.imp===fp);
+    return {kind:t.kind,fp:fp,dup:dup,unsupported:t.unsupported||'',notes:t.notes.slice(),win:t.win,pleaser:t.pleaser,
+      pointsStr:t.points==null?'':String(t.points),stakeStr:t.stake==null?'':String(t.stake),oddsStr:t.odds==null?'':String(t.odds),
+      oddsAssumed:t.oddsAssumed,oddsDerived:t.oddsDerived,include:!dup&&!t.unsupported,
+      legs:t.legs.map(l=>({selName:l.selName,type:l.type,side:l.side,lineStr:impLineStr(l),
+        oddsStr:l.odds==null?(l.type==='moneyline'?'':'-110'):String(l.odds),oddsGuess:l.odds==null&&l.type!=='moneyline',
+        result:l.result,awayName:l.awayName,homeName:l.homeName,loose:l.loose,date:l.date,time:l.time,unsupported:l.unsupported,
+        game:null,lg:null,open:null}))};
+  });
+}
+function impDs(l,off){
+  if(l.date)return [ymd(addDays(new Date(l.date.y,l.date.m-1,l.date.d),off))];
+  if(off!==0)return [];
+  const now=new Date(),out=[];for(let k=-1;k<=6;k++)out.push(ymd(addDays(now,k)));return out;
+}
+async function impDay(lg,ds){
+  const k=lg+'|'+ds;
+  if(k in IMR)return IMR[k];
+  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
+  let games=null;
+  try{
+    const res=await fetch(espnUrl(lg,ds),{signal:ctl.signal});
+    if(res.ok){games=parseEspn(await res.json());games.forEach(g=>{g.qd=ds})}
+  }catch(e){games=null}
+  finally{clearTimeout(tm)}
+  if(games===null)IM.net=true;
+  IMR[k]=games;
+  return games;
+}
+function impPickSide(l){if(l.game&&l.game!=='manual')l.side=CWI.sideOf(l,l.game.g)}
+async function impMatch(){
+  const gen=++IM.gen;
+  IM.busy=true;IM.net=false;impFoot();
+  const legs=[];IM.tickets.forEach(t=>t.legs.forEach(l=>{if(!l.unsupported&&!l.game)legs.push(l)}));
+  const pro=S.lastLeague&&IMPRO.indexOf(S.lastLeague)>=0?[S.lastLeague].concat(IMPRO.filter(x=>x!==S.lastLeague)):IMPRO;
+  const steps=[[pro,0],[IMCOLL,0],[pro,-1],[pro,1],[IMCOLL,-1],[IMCOLL,1]];
+  for(let si=0;si<steps.length;si++){
+    const lgs=steps[si][0],off=steps[si][1];
+    const todo=legs.filter(l=>!l.game);
+    if(!todo.length)break;
+    const jobs={};
+    todo.forEach(l=>impDs(l,off).forEach(ds=>lgs.forEach(lg=>{jobs[lg+'|'+ds]=[lg,ds]})));
+    await Promise.all(Object.keys(jobs).map(k=>impDay(jobs[k][0],jobs[k][1])));
+    if(gen!==IM.gen)return;
+    todo.forEach(l=>{
+      const cands=[];
+      impDs(l,off).forEach(ds=>lgs.forEach(lg=>{(IMR[lg+'|'+ds]||[]).forEach(g=>cands.push({lg:lg,g:g}))}));
+      const best=CWI.bestGame(l,cands);
+      if(best){l.game=best;impPickSide(l)}
+    });
+  }
+  IM.busy=false;
+  if(imp.hidden)return;
+  impRender();
+}
+function impLegProblem(t,l,i){
+  const n='Leg '+(i+1)+': ';
+  if(l.unsupported)return n+l.unsupported+'.';
+  if(!l.game)return n+'couldn’t find this game online.';
+  if(l.game==='manual'&&(!l.awayName.trim()||!l.homeName.trim()))return n+'enter both team names.';
+  if(t.kind==='teaser'&&l.type==='moneyline')return n+'a teaser can’t include a moneyline.';
+  if(!l.side)return n+(l.type==='total'?'choose over or under.':'choose the team you picked.');
+  if(l.type!=='moneyline'&&!isHalf(parseNum(l.lineStr)))return n+'enter the line in whole or half points.';
+  if(t.kind==='parlay'&&!impOddsOk(l.oddsStr))return n+(l.type==='moneyline'?'enter the moneyline price.':'odds should look like -110.');
+  return '';
+}
+function impLegResult(l){
+  if(!l.game||l.game==='manual'||!l.side||!l.result)return '';
+  const g=l.game.g;if(g.status!=='final')return '';
+  const v=l.type==='moneyline'?0:parseNum(l.lineStr);
+  if(l.type!=='moneyline'&&!isHalf(v))return '';
+  const e=CW.evaluate({type:l.type,side:l.side,line:l.type==='total'?Math.abs(v):v,odds:-110,stake:0},{league:l.game.lg,status:g.status,away:g.away,home:g.home});
+  if(!e.outcome)return '';
+  return e.outcome==='won'?'win':e.outcome==='lost'?'loss':'push';
+}
+function impCheck(t){
+  const warn=[];
+  if(t.unsupported)return {err:t.unsupported,warn:warn};
+  if(!t.legs.length)return {err:'No legs left on this bet.',warn:warn};
+  if(t.kind!=='single'&&t.legs.length<2)return {err:'A '+t.kind+' needs at least two legs.',warn:warn};
+  for(let i=0;i<t.legs.length;i++){const p=impLegProblem(t,t.legs[i],i);if(p)return {err:p,warn:warn}}
+  const sv=t.stakeStr.trim();
+  if(sv!==''&&!(parseNum(sv)!=null&&parseNum(sv)>=0))return {err:'Stake should be a dollar amount.',warn:warn};
+  if(t.kind==='teaser'){
+    const p=parseNum(t.pointsStr);
+    if(!isHalf(p)||p<=0||p>30)return {err:'Enter the teaser points, like 6, 7 or 13.',warn:warn};
+    if(!impOddsOk(t.oddsStr))return {err:'Enter the ticket’s odds, like -130 or +120.',warn:warn};
+  }else if(t.kind==='single'){
+    if(!impOddsOk(t.oddsStr))return {err:'Odds should look like -110 or +150.',warn:warn};
+  }else if(t.kind==='parlay'&&t.oddsStr.trim()!==''&&!impOddsOk(t.oddsStr))return {err:'Ticket odds should look like +264, or leave it blank.',warn:warn};
+  if(t.dup)warn.push('You already added a bet that looks like this one.');
+  t.notes.forEach(x=>warn.push(x));
+  if(t.oddsAssumed)warn.push('The odds weren’t in the pasted text, so '+MINUS+'110 is assumed. Change it if your ticket differs.');
+  if(t.oddsDerived)warn.push('The odds were worked out from the stake and the amount to win.');
+  if(t.kind==='parlay'&&t.legs.some(l=>l.oddsGuess&&l.oddsStr==='-110'))warn.push('Some leg odds weren’t in the pasted text, so '+MINUS+'110 is assumed for them.');
+  t.legs.forEach((l,i)=>{
+    const r=impLegResult(l);
+    if(r&&r!==l.result)warn.push('Leg '+(i+1)+': your sportsbook says '+l.result+', but the final score gives a '+r+' with this line. Check the line and the pick.');
+  });
+  const st=parseNum(sv),o=parseNum(t.oddsStr);
+  if(t.win!=null&&st>0){
+    let exp=null;
+    if(t.kind==='parlay'&&t.oddsStr.trim()==='')exp=Math.round(st*(CW.parlayOdds(t.legs.map(l=>({odds:parseNum(l.oddsStr)}))).dec-1)*100)/100;
+    else if(o!=null)exp=CW.profit(st,o);
+    if(exp!=null&&Math.abs(exp-t.win)>0.02)warn.push('Your sportsbook shows '+CW.money(t.win)+' to win, but these odds give '+CW.money(exp)+'. Check the stake and odds.');
+  }
+  const hand=t.legs.filter(l=>l.game==='manual').length;
+  if(hand)warn.push(hand+(hand===1?' leg uses a game':' legs use games')+' entered by hand, so you’ll enter the score yourself.');
+  return {err:'',warn:warn};
+}
+function impLegHTML(t,l,ti,li){
+  const prob=impLegProblem(t,l,li);
+  const open=l.open==null?!!prob:l.open;
+  const g=l.game&&l.game!=='manual'?l.game.g:null;
+  const v=parseNum(l.lineStr);
+  let title;
+  if(l.type==='total')title=(l.side==='over'?'Over':l.side==='under'?'Under':'?')+' '+(v==null?'':CW.plain(Math.abs(v)));
+  else if(l.type==='moneyline')title=(l.selName||'?')+' ML';
+  else title=(l.selName||'?')+' '+(v==null?'':CW.line(v));
+  let meta;
+  if(g)meta=g.away.abbr+' @ '+g.home.abbr+' · '+(g.status==='final'?'Final '+(g.away.score==null?0:g.away.score)+'–'+(g.home.score==null?0:g.home.score):g.status==='live'?'Live':fmtTime(g.start));
+  else if(l.game==='manual')meta=(l.awayName||'?')+' @ '+(l.homeName||'?')+' · entered by hand';
+  else meta=IM.busy?'Finding the game':((l.awayName&&l.homeName?l.awayName+' @ '+l.homeName:'No game named')+(l.date?' · '+l.date.m+'/'+l.date.d:''));
+  const team=g&&l.side&&l.type!=='total'?teamOf(g,l.side):null;
+  const ic=team?crest(team,32):g?pair(g):'<span class="crest" style="--cs:32px" aria-hidden="true"><b>?</b></span>';
+  const at='data-ti="'+ti+'" data-li="'+li+'"';
+  let ed='';
+  if(open&&!IM.busy){
+    const names=g?[g.away.abbr,g.home.abbr]:[l.awayName||'Away',l.homeName||'Home'];
+    ed='<div class="ile">';
+    if(l.game){
+      ed+='<div class="plab">'+(l.type==='total'?'Over or under':'Your pick')+'</div><div class="seg" role="group" aria-label="Your pick">'
+        +(l.type==='total'?[['over','Over'],['under','Under']]:[['away',names[0]],['home',names[1]]]).map(s=>'<button type="button" data-a="side" data-v="'+s[0]+'" '+at+' aria-pressed="'+(l.side===s[0])+'">'+esc(s[1])+'</button>').join('')+'</div>';
+      if(l.type!=='moneyline')ed+='<label class="plab" for="il'+ti+'x'+li+'">Line on your ticket'+(t.kind==='teaser'?' (after the teaser points)':'')+'</label><div class="field"><button type="button" data-a="sign" data-f="line" '+at+' aria-label="Switch between plus and minus">&plusmn;</button><input id="il'+ti+'x'+li+'" data-f="line" '+at+' type="text" inputmode="decimal" autocomplete="off" value="'+esc(l.lineStr)+'"></div>';
+      if(t.kind==='parlay')ed+='<label class="plab" for="io'+ti+'x'+li+'">Odds for this leg</label><div class="field"><button type="button" data-a="sign" data-f="lodds" '+at+' aria-label="Switch between plus and minus">&plusmn;</button><input id="io'+ti+'x'+li+'" data-f="lodds" '+at+' type="text" inputmode="numeric" autocomplete="off" value="'+esc(l.oddsStr)+'"></div>';
+    }
+    if(l.game==='manual'){
+      ed+='<div class="plab">Teams</div><div class="manual"><input class="txt" data-f="away" '+at+' type="text" maxlength="24" value="'+esc(l.awayName)+'" placeholder="Away team" aria-label="Away team" autocomplete="off"><input class="txt" data-f="home" '+at+' type="text" maxlength="24" value="'+esc(l.homeName)+'" placeholder="Home team" aria-label="Home team" autocomplete="off"></div>'
+        +'<div class="plab">Sport</div><div class="pills">'+Object.keys(LG).map(k=>'<button type="button" data-a="lg" data-v="'+k+'" '+at+' aria-pressed="'+((l.lg||'nfl')===k)+'">'+LG[k].label+'</button>').join('')+'</div>';
+    }else if(!l.game&&!l.unsupported){
+      ed+='<p class="under">Cover Watch looked for this game by its date and team names and didn’t find it. Check your connection, or add it as a game you enter scores for yourself.</p><div class="btnrow"><button type="button" data-a="hand" '+at+'>Enter the game by hand</button></div>';
+    }
+    ed+='</div>';
+  }
+  return '<li data-lk="'+ti+'x'+li+'"><div class="ilh"><button type="button" class="ilm" data-a="open" '+at+' aria-expanded="'+open+'">'+ic+'<span class="it"><b>'+esc(title)+'</b><span>'+esc(meta)+'</span></span></button>'
+    +'<button type="button" class="ilx" data-a="rm" '+at+' aria-label="Remove leg '+(li+1)+'">&times;</button></div>'
+    +(prob&&!IM.busy?'<p class="ilp" data-lp="'+ti+'x'+li+'">'+esc(prob)+'</p>':'<p class="ilp" data-lp="'+ti+'x'+li+'" hidden></p>')+ed+'</li>';
+}
+function impTicketHTML(t,ti){
+  const pts=parseNum(t.pointsStr);
+  const title=t.kind==='teaser'?(pts?CW.plain(pts)+'-point ':'')+(t.pleaser?'pleaser':'teaser'):t.kind==='parlay'?t.legs.length+'-leg parlay':t.kind==='single'?'Single bet':'Bet';
+  const at='data-ti="'+ti+'"';
+  let f='';
+  if(t.kind==='teaser')f+='<div style="margin-bottom:8px"><label class="plab" for="ip'+ti+'">Teaser points</label><div class="field"><input id="ip'+ti+'" data-f="points" '+at+' type="text" inputmode="decimal" autocomplete="off" value="'+esc(t.pointsStr)+'"><span class="unit">points</span></div></div>';
+  f+='<div class="two"><div><label class="plab" for="io'+ti+'">'+(t.kind==='parlay'?'Ticket odds (optional)':'Odds')+'</label><div class="field"><button type="button" data-a="sign" data-f="odds" '+at+' aria-label="Switch between plus and minus">&plusmn;</button><input id="io'+ti+'" data-f="odds" '+at+' type="text" inputmode="numeric" autocomplete="off" placeholder="'+(t.kind==='parlay'?'Auto':'-110')+'" value="'+esc(t.oddsStr)+'"></div></div>'
+    +'<div><label class="plab" for="is'+ti+'">Stake</label><div class="field"><input id="is'+ti+'" data-f="stake" '+at+' type="text" inputmode="decimal" autocomplete="off" placeholder="$ optional" value="'+esc(t.stakeStr)+'"></div></div></div>';
+  const body=t.unsupported?'':'<ul class="ilist">'+t.legs.map((l,li)=>impLegHTML(t,l,ti,li)).join('')+'</ul>'+f;
+  return '<section class="imptk" data-tk="'+ti+'"><div class="th"><b>'+esc(title)+'</b><span>'+t.legs.length+(t.legs.length===1?' leg':' legs')+'</span></div>'
+    +(t.unsupported?'<p class="imsg bad">'+esc(t.unsupported)+'</p>':'')
+    +body
+    +'<p class="imsg" data-msg="'+ti+'" role="status"></p>'
+    +'<button type="button" class="sw" role="switch" data-a="inc" '+at+' aria-checked="false"><span>Add this bet</span><i></i></button></section>';
+}
+function impRender(){
+  const keep=impBody.scrollTop;
+  if(IM.step==='paste'){
+    impBody.innerHTML='<ol class="impsteps"><li>On your sportsbook, open the page that lists your bets.</li><li>Select the bets you want and copy them.</li><li>Paste them below and tap Read bets.</li></ol>'
+      +'<textarea id="impText" aria-label="Pasted bets" placeholder="Paste bets here" spellcheck="false" autocomplete="off" autocapitalize="off">'+esc(IM.text)+'</textarea>'
+      +'<div class="btnrow"><button type="button" data-a="paste">Paste from clipboard</button><button type="button" data-a="clear">Clear</button></div>'
+      +'<p class="under">Bovada is supported. Other sites are read as best as possible, so check each bet before you add it. Nothing is added until you tap Add.</p>';
+  }else{
+    const missing=IM.tickets.some(t=>t.legs.some(l=>!l.game&&!l.unsupported));
+    let h='<div class="btnrow" style="margin:0 0 10px"><button type="button" data-a="back">Paste different text</button>'+(IM.net&&missing&&!IM.busy?'<button type="button" data-a="retry">Find games again</button>':'')+'</div>';
+    if(!IM.tickets.length)h+='<div class="empty"><strong>No bets found</strong>Cover Watch couldn’t find any bets in that text. Check that you copied the bets themselves, with each pick, its game and the stake.</div>';
+    else h+='<p class="msg" role="status">'+(IM.busy?'Finding each game':'Found '+IM.tickets.length+(IM.tickets.length===1?' bet':' bets')+'. Check them, then tap Add.')+'</p>'+IM.tickets.map(impTicketHTML).join('');
+    impBody.innerHTML=h;
+  }
+  impBody.scrollTop=keep;
+  impRefresh();
+}
+/* Updates the messages and the Add button without rebuilding the screen, so typing in a field is not interrupted. */
+function impRefresh(){
+  if(IM.step==='paste'){impFoot();return}
+  IM.tickets.forEach((t,ti)=>{
+    const p=impCheck(t);
+    const m=impBody.querySelector('[data-msg="'+ti+'"]');
+    if(m){m.textContent=IM.busy?'':(p.err||p.warn.join(' '));m.className='imsg'+(p.err&&!t.unsupported?' bad':'')}
+    const sw=impBody.querySelector('[data-a="inc"][data-ti="'+ti+'"]');
+    if(sw){sw.setAttribute('aria-checked',String(!!t.include&&!p.err&&!IM.busy));sw.disabled=!!p.err||IM.busy}
+    const card=impBody.querySelector('[data-tk="'+ti+'"]');
+    if(card)card.classList.toggle('off',!t.include);
+    t.legs.forEach((l,li)=>{
+      const lp=impBody.querySelector('[data-lp="'+ti+'x'+li+'"]');
+      if(lp){const x=IM.busy?'':impLegProblem(t,l,li);lp.textContent=x;lp.hidden=!x}
+    });
+  });
+  impFoot();
+}
+function impFoot(){
+  const msg=$('#impMsg');
+  if(IM.step==='paste'){impGo.textContent='Read bets';impGo.disabled=IM.text.trim().length<8;msg.textContent='';return}
+  if(IM.busy){impGo.textContent='Finding games';impGo.disabled=true;msg.textContent='';return}
+  const n=IM.tickets.filter(t=>t.include&&!impCheck(t).err).length;
+  impGo.textContent=n?'Add '+n+(n===1?' bet':' bets'):'Nothing to add yet';
+  impGo.disabled=!n;
+  msg.textContent=IM.net?'Couldn’t reach the live score service for some games. Check your connection, then tap Find games again.':'';
+}
+function openImport(){
+  sheet.hidden=true;more.hidden=true;hist.hidden=true;statsSheet.hidden=true;
+  IM.step='paste';IM.tickets=[];IM.busy=false;IM.net=false;
+  Object.keys(IMR).forEach(k=>delete IMR[k]);
+  scrim.hidden=false;imp.hidden=false;imp.focus();
+  impRender();
+}
+function impRead(){
+  const res=CWI.parse(IM.text,{now:new Date()});
+  IM.gen++;IM.tickets=impPrep(res);IM.step='review';IM.busy=false;
+  impBody.scrollTop=0;
+  impRender();
+  if(IM.tickets.length)impMatch();
+}
+$('#impOpen').addEventListener('click',openImport);
+$('#impClose').addEventListener('click',closeSheet);
+impGo.addEventListener('click',()=>{if(IM.step==='paste')impRead();else impCommit()});
+function impInput(t,l,f,val){
+  if(f==='stake')t.stakeStr=val;
+  else if(f==='odds')t.oddsStr=val;
+  else if(f==='points')t.pointsStr=val;
+  else if(f==='line')l.lineStr=val;
+  else if(f==='lodds'){l.oddsStr=val;l.oddsGuess=false}
+  else if(f==='away')l.awayName=val;
+  else if(f==='home')l.homeName=val;
+}
+impBody.addEventListener('input',ev=>{
+  const el=ev.target;
+  if(el.id==='impText'){IM.text=el.value;impFoot();return}
+  const f=el.dataset&&el.dataset.f;if(!f)return;
+  const t=IM.tickets[+el.dataset.ti];if(!t)return;
+  impInput(t,el.dataset.li!=null?t.legs[+el.dataset.li]:null,f,el.value);
+  impRefresh();
+});
+impBody.addEventListener('change',ev=>{
+  const f=ev.target.dataset&&ev.target.dataset.f;
+  if(f==='away'||f==='home')impRender();
+});
+impBody.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a;
+  if(a==='paste'){
+    const fail=()=>{$('#impMsg').textContent='Couldn’t read the clipboard. Press and hold in the box, then tap Paste.'};
+    if(!navigator.clipboard||!navigator.clipboard.readText){fail();return}
+    navigator.clipboard.readText().then(tx=>{IM.text=tx||'';impRender();$('#impMsg').textContent=''}).catch(fail);
+    return;
+  }
+  if(a==='clear'){IM.text='';impRender();return}
+  if(a==='back'){IM.gen++;IM.step='paste';IM.tickets=[];IM.busy=false;impRender();return}
+  if(a==='retry'){Object.keys(IMR).forEach(k=>{if(IMR[k]===null)delete IMR[k]});impRender();impMatch();return}
+  const t=IM.tickets[+b.dataset.ti];if(!t)return;
+  const l=b.dataset.li!=null?t.legs[+b.dataset.li]:null;
+  if(a==='inc'){t.include=!t.include;impRefresh();return}
+  if(!l&&a!=='sign')return;
+  if(a==='open'){l.open=!(l.open==null?!!impLegProblem(t,l,+b.dataset.li):l.open);impRender();return}
+  if(a==='rm'){t.legs.splice(+b.dataset.li,1);impRender();return}
+  if(a==='side'){l.side=b.dataset.v;impRender();return}
+  if(a==='hand'){
+    l.game='manual';l.open=true;
+    if(!l.lg){const m=t.legs.find(x=>x.game&&x.game!=='manual');l.lg=m?m.game.lg:(S.lastLeague||'nfl')}
+    impRender();return;
+  }
+  if(a==='lg'){l.lg=b.dataset.v;impRender();return}
+  if(a==='sign'){
+    const f=b.dataset.f;
+    const el=impBody.querySelector('input[data-f="'+f+'"][data-ti="'+b.dataset.ti+'"]'+(b.dataset.li!=null?'[data-li="'+b.dataset.li+'"]':''));
+    if(!el)return;
+    let v=el.value.replace(/−/g,'-').trim();
+    if(v==='')v='-';else if(v[0]==='-')v=v.slice(1);else v='-'+v.replace(/^\+/,'');
+    el.value=v;impInput(t,l,f,v);impRefresh();
+  }
+});
+function impCommit(){
+  const picks=IM.tickets.filter(t=>t.include&&!impCheck(t).err);
+  if(!picks.length)return;
+  let seq=0,t0=Date.now();
+  const made=[];
+  picks.forEach((t,k)=>{
+    const id='b'+(t0+k).toString(36)+Math.random().toString(36).slice(2,5);
+    const stake=parseNum(t.stakeStr),odds=parseNum(t.oddsStr);
+    const shiftBy=t.kind==='teaser'?(t.pleaser?-1:1)*(parseNum(t.pointsStr)||0):0;
+    const legs=t.legs.map(l=>{
+      const v=l.type==='moneyline'?0:parseNum(l.lineStr);
+      let line=l.type==='total'?Math.abs(v):v;
+      if(t.kind==='teaser'&&l.type!=='moneyline')line=CW.unshift(l.type,l.side,line,shiftBy);
+      let leg;
+      if(l.game==='manual'){
+        const nm=x=>{x=x.trim();return {name:x,abbr:(x.length<=4?x:x.slice(0,3)).toUpperCase()}};
+        const away=nm(l.awayName),home=nm(l.homeName);
+        let start=null;
+        if(l.date&&l.time){try{start=new Date(l.date.y,l.date.m-1,l.date.d,l.time.h,l.time.mi).toISOString()}catch(e){}}
+        leg={gameKey:'manual',league:l.lg||'nfl',type:l.type,side:l.side,line:line,manualSpec:{away:away,home:home,start:start},snap:{id:'manual',league:l.lg||'nfl',start:start,away:away,home:home}};
+      }else{
+        const g=l.game.g;
+        mergeFeed(l.game.lg,[g]);
+        leg={gameKey:'feed:'+l.game.lg+':'+g.id,league:l.game.lg,type:l.type,side:l.side,line:line,snap:fullSnap(l.game.lg,g)};
+      }
+      if(t.kind==='parlay')leg.odds=parseNum(l.oddsStr);
+      return materialize(leg,seq++);
+    });
+    let bet;
+    if(t.kind==='single')bet=Object.assign({id:id,created:t0+k,odds:odds,stake:stake>0?stake:0},legs[0]);
+    else if(t.kind==='teaser')bet={id:id,created:t0+k,kind:'teaser',points:parseNum(t.pointsStr),pleaser:t.pleaser,push:S.lastPush||'reduce',odds:odds,stake:stake>0?stake:0,legs:legs};
+    else bet={id:id,created:t0+k,kind:'parlay',odds:t.oddsStr.trim()===''?null:odds,stake:stake>0?stake:0,legs:legs};
+    bet.imp=t.fp;
+    made.push(bet);
+  });
+  made.forEach(b=>S.bets.push(b));
+  S.showSamples=false;ui.open=null;
+  save();closeSheet();render();$('#main').scrollTop=0;
+  const done=made.filter(b=>{const it=mk(b,false);return it&&it.e.phase==='final'}).length;
+  const one=made.length===1;
+  toast({st:'idle',kind:'import',t:Date.now(),title:'Added '+made.length+(one?' bet':' bets'),
+    msg:done===made.length?(one?'It is already settled, so it is in History.':'They are already settled, so they are in History.'):done?done+' already settled and '+(done===1?'is':'are')+' in History. The rest are on the main page.':(one?'It is on the main page.':'They are on the main page.')});
+  refresh().then(schedule);
+}
 
 /* ---------- backup and feed test ---------- */
 function backupText(){return JSON.stringify(S)}
@@ -2144,6 +2825,7 @@ const scoreText=g=>g.away.abbr+' '+(g.away.score==null?0:g.away.score)+' @ '+g.h
 function ledgerRec(it){
   const b=it.b,e=it.e,isT=isTk(b);
   const r={id:b.id,placed:b.created||0,kind:isT?b.kind:'single',odds:e.odds!=null?e.odds:b.odds,stake:Number(b.stake)||0,outcome:e.outcome,net:e.net==null?null:e.net};
+  if(b.imp)r.imp=b.imp;
   let starts=[];
   if(!isT){
     const g=it.g;
@@ -2528,7 +3210,7 @@ $('#statsBody').addEventListener('pointermove',ev=>{if(ev.pointerType!=='mouse'|
 /* An installed home-screen app can keep showing an old copy of the page. Compare this copy's build stamp (the cw-build meta tag)
    with the live one and offer a reload when they differ. Checks at most every 5 minutes, only while the app is on screen. */
 const BUILD=(document.querySelector('meta[name="cw-build"]')||{}).content||'';
-const BUILD_RE=new RegExp('name="cw-build" content="([^"]+)"');
+const BUILD_RE=new RegExp('name="cw-build" content="2026-12-04.1"]+)"');
 let updAt=0,updShown=false;
 async function checkUpdate(force){
   if(!BUILD||updShown||document.hidden)return;
