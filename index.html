@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Cover Watch</title>
-<meta name="cw-build" content="2026-12-04.3"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
+<meta name="cw-build" content="2026-12-04.4"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
@@ -1128,18 +1128,50 @@ const CWI=(function(){
   const KEYW=/^(?:win|won|loss|lost|push|void|teaser|pleaser|parlay|straight|single|total|stake|odds|payout|spread|moneyline|cash out|settled|open bets)$/i;
   function ocrLines(text){
     const pre=clean(text).split(/\r?\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
-    const rows=[];
+    const rows=[];let pendLab=null;
     pre.forEach(raw=>{
       let s=raw.replace(reLead,'');
       s=s.replace(/(\d{1,2}:\d{2})\s*([AaPp])\.?[Mm]\b/g,(m,a,b)=>a+' '+b.toUpperCase()+'M');
       if(/^\d{1,2}:\d{2}\b(?!\s*[AP]M)(?:\s+\S{1,3}){0,5}$/.test(s))return;
-      /* STAKE ODDS TO WIN, printed in one row, becomes three lines; the row of amounts under it does the same. */
-      const lw=s.match(new RegExp('(?:'+LABRE+')','gi'));
-      if(lw&&lw.join('').replace(/\s+/g,'').length===s.replace(/\s+/g,'').length){
-        lw.forEach(w=>rows.push(/dds/i.test(w)?'ODDS':/win/i.test(w)?'TO WIN':w.toUpperCase()));
-        return;
+      /* STAKE ODDS TO WIN, printed in one row, becomes separate lines, and the row of amounts under it does the same.
+         The reader often misspells these words (oDDSs, 0oDDS), so each label is found by a piece of its spelling. */
+      if(s.length<=40&&/^[A-Za-z0-9 ]+$/.test(s)){
+        const at=[];let q;
+        if((q=/st.?ke|stak|wager|risk/i.exec(s)))at.push([q.index,'STAKE']);
+        if((q=/d{2}[s5]/i.exec(s)))at.push([q.index,'ODDS']);
+        if((q=/t[o0]\s*w[il1]n|payout/i.exec(s)))at.push([q.index,/payout/i.test(q[0])?'PAYOUT':'TO WIN']);
+        if(at.length>=2||(at.length===1&&s.length<=9&&(at[0][1]!=='TO WIN'||/^t/i.test(s)))){
+          at.sort((a,b)=>a[0]-b[0]);
+          const nm=at.map(x=>x[1]);
+          pendLab=(pendLab||[]).concat(nm);
+          nm.forEach(x=>rows.push(x));
+          return;
+        }
       }
-      const tk=s.split(' ');
+      const tk=s.replace(/([$S§])\s+(?=\d)/g,'$1').split(' ').filter(Boolean);
+      if(pendLab&&tk.length===pendLab.length){
+        const vals=tk.map((w,i)=>{
+          if(pendLab[i]==='ODDS'){
+            const z=w.replace(/[Oo]/g,'0').replace(/[lI|]/g,'1');
+            if(/^even$|^ev$/i.test(w))return w;
+            return /^[+-]?\d{3,4}$/.test(z)?z:null;
+          }
+          const z=w.replace(/^[$S§]/i,'').replace(/[Oo]/g,'0').replace(/[lI|]/g,'1');
+          return /^\d[\d,]*(?:\.\d{1,2})?$/.test(z)?'$'+z:null;
+        });
+        if(vals.every(v=>v!=null)){
+          const si=pendLab.indexOf('ODDS');
+          /* An odds figure with its + or - lost is signed from the amounts beside it. */
+          if(si>=0&&/^\d/.test(vals[si])){
+            const a=vals.filter((v,i)=>i!==si).map(v=>num(String(v).slice(1)));
+            vals[si]=(a.length>=2&&a[1]<a[0]?'-':'+')+vals[si];
+          }
+          vals.forEach(v=>rows.push(v));
+          pendLab=null;
+          return;
+        }
+      }
+      pendLab=null;
       if(tk.length>=2&&tk.length<=4&&tk.every(w=>reValTok.test(w))){
         tk.forEach(w=>rows.push(/^[$S]/i.test(w)?'$'+w.replace(/^[$S]\s?/i,''):/^[+-]/.test(w)?w[0]+w.slice(1).replace(/[Oo]/g,'0'):w));
         return;
@@ -2429,13 +2461,14 @@ function impLoadOcr(){
   }).catch(e=>{ocrLib=null;throw e});
   return ocrLib;
 }
-/* Phone photos can be huge; shrink anything very large. Small screenshots go in as they are. */
+/* Phone photos can be huge, so anything very large is shrunk, and a small picture is enlarged because the reader is much better with bigger text. */
 async function impPrepImage(f){
   try{
     const bmp=await createImageBitmap(f);
     const big=Math.max(bmp.width,bmp.height);
-    if(big<=2600){if(bmp.close)bmp.close();return f}
-    const k=2600/big,cv=document.createElement('canvas');
+    const wide=Math.min(bmp.width,bmp.height)<1000;
+    if(big<=2600&&!wide){if(bmp.close)bmp.close();return f}
+    const k=wide?Math.min(1400/Math.min(bmp.width,bmp.height),2600/big):2600/big,cv=document.createElement('canvas');
     cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
     cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
     if(bmp.close)bmp.close();
