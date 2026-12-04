@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Cover Watch</title>
-<meta name="cw-build" content="2026-12-04.1"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
+<meta name="cw-build" content="2026-12-04.2"><!-- bump this on every deploy; the app compares it to the live copy to offer an update -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
@@ -3210,7 +3210,7 @@ $('#statsBody').addEventListener('pointermove',ev=>{if(ev.pointerType!=='mouse'|
 /* An installed home-screen app can keep showing an old copy of the page. Compare this copy's build stamp (the cw-build meta tag)
    with the live one and offer a reload when they differ. Checks at most every 5 minutes, only while the app is on screen. */
 const BUILD=(document.querySelector('meta[name="cw-build"]')||{}).content||'';
-const BUILD_RE=new RegExp('name="cw-build" content="2026-12-04.1"]+)"');
+const BUILD_RE=new RegExp('name="cw-build" content="([^"]+)"');
 let updAt=0,updShown=false;
 async function checkUpdate(force){
   if(!BUILD||updShown||document.hidden)return;
