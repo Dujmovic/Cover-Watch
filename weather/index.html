@@ -310,7 +310,7 @@ footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-a
 <footer>
   Forecasts by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) ·
   Radar by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> ·
-  Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>
+  Maps © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
 </footer>
 <div class="toast" id="toast" role="status" hidden></div>
 </div>
@@ -789,7 +789,7 @@ $('#p-weekly').addEventListener('click', e => {
 });
 
 /* ================= map (Leaflet + RainViewer radar) ================= */
-let map = null, baseLayer = null, markers = [], radar = { frames: [], layers: [], idx: 0, timer: null, at: 0, playing: !reduceMotion, ok: false };
+let map = null, baseLayers = [], markers = [], radar = { frames: [], layers: [], idx: 0, timer: null, at: 0, playing: !reduceMotion, ok: false };
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 const OPACITY = .75;
 
@@ -803,14 +803,17 @@ function mapHide() { stop(); }
 
 function setBase() {
   if (!map) return;
-  if (baseLayer) map.removeLayer(baseLayer);
-  baseLayer = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${darkMQ.matches ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
-    subdomains: 'abcd', maxZoom: 10, zIndex: 1,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(map);
+  baseLayers.forEach(l => map.removeLayer(l));
+  const k = darkMQ.matches ? 'Dark' : 'Light', u = n => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${k}_Gray_${n}/MapServer/tile/{z}/{y}/{x}`;
+  baseLayers = [
+    L.tileLayer(u('Base'), { maxNativeZoom: 16, maxZoom: 10, zIndex: 1,
+      attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map),
+    L.tileLayer(u('Reference'), { maxNativeZoom: 16, maxZoom: 10, pane: 'labels' }).addTo(map)   // place names sit above the radar
+  ];
 }
 function initMap() {
   map = L.map('map', { center: [S.place.lat, S.place.lon], zoom: 7, minZoom: 3, maxZoom: 10, worldCopyJump: true, zoomSnap: .5 });
+  map.createPane('labels'); map.getPane('labels').style.zIndex = 250; map.getPane('labels').style.pointerEvents = 'none';
   setBase();
   map.attributionControl.addAttribution('Weather data by <a href="https://www.rainviewer.com">RainViewer</a>');
   darkMQ.addEventListener?.('change', setBase);
