@@ -4,6 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="application-name" content="Weather">
+<meta name="apple-mobile-web-app-title" content="Weather">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Weather</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
@@ -265,6 +276,38 @@ svg{display:block}
 .err p{margin:0 0 12px;color:var(--ink2)}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--sel-bg);color:var(--sel-ink);font-weight:600}
 .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--sel-bg);color:var(--sel-ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:100;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+/* ---------- severe-weather alerts ---------- */
+:root{--al-imm:#c4261d;--al-imm-bg:#fdeeed;--al-imm-ink:#fff;--al-pot:#b45309;--al-pot-bg:#fff5e3;--al-pot-ink:#fff;--al-adv:#2d6cb5;--al-adv-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--al-imm:#ff6b5e;--al-imm-bg:#2b1513;--al-imm-ink:#2a0a07;--al-pot:#f5a524;--al-pot-bg:#2a2010;--al-pot-ink:#241600;--al-adv:#6aabf1;--al-adv-ink:#0d1b2e}}
+.alerts{margin:0 0 10px}
+.alerts:empty{display:none}
+.al{--ac:var(--al-adv);--ab:var(--card);--ai:var(--al-adv-ink);background:var(--ab);border:1px solid var(--ring);border-left:5px solid var(--ac);border-radius:14px;margin-bottom:8px;overflow:hidden;box-shadow:var(--shadow)}
+.al.imm{--ac:var(--al-imm);--ab:var(--al-imm-bg);--ai:var(--al-imm-ink);border-color:var(--ac)}
+.al.pot{--ac:var(--al-pot);--ab:var(--al-pot-bg);--ai:var(--al-pot-ink);border-color:var(--ac)}
+.alh{display:flex;align-items:center;gap:10px;width:100%;padding:10px 10px 10px 10px;text-align:left;min-height:58px}
+.alic{width:34px;height:34px;flex:none;border-radius:50%;background:var(--ac);color:var(--ai);display:grid;place-items:center}
+.alic svg{width:19px;height:19px}
+.alt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.alt .tier{align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.07em;background:var(--ac);color:var(--ai);border-radius:6px;padding:1px 7px}
+.alt b{font-size:16px;line-height:1.25}
+.alt .when{font-size:13px;color:var(--ink2)}
+.alh .chev{width:20px;height:20px;flex:none;color:var(--ink2);transition:transform .2s}
+.alh[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.alb{overflow-wrap:anywhere;padding:0 14px 14px;border-top:1px solid var(--grid);font-size:14px;line-height:1.45}
+.alb .mean{margin:10px 0 8px;font-size:13px;color:var(--ink2)}
+.alb p{margin:0 0 8px}
+.alb .ins{background:var(--card2);border-radius:10px;padding:8px 10px 2px;margin:10px 0 8px}
+.alb .ins b{display:block;margin-bottom:4px}
+.alb .src{font-size:12px;color:var(--ink2);margin:6px 0 0}
+.alnote{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);padding:0 4px 2px;flex-wrap:wrap}
+.alnote svg{width:15px;height:15px;flex:none}
+.alnote .lnk{min-height:28px;font-size:12.5px}
+.alfoot{font-size:12px;color:var(--ink2);padding:0 4px}
+.pin{position:relative}
+.adot{position:absolute;top:-4px;right:-3px;width:13px;height:13px;border-radius:50%;border:2px solid var(--bg);z-index:1}
+.adot.imm{background:var(--al-imm);animation:alpulse 1.6s ease-out infinite}
+.adot.pot{background:var(--al-pot)}
+@keyframes alpulse{0%{box-shadow:0 0 0 0 rgba(255,80,60,.55)}100%{box-shadow:0 0 0 8px rgba(255,80,60,0)}}
 footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-align:center}
 @media (max-width:420px){
   .hero .temp{font-size:72px}.hero .big{width:72px;height:72px}
@@ -289,6 +332,7 @@ footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-a
 </header>
 
 <main>
+  <section class="alerts" id="alerts" aria-live="polite" aria-label="Weather alerts"></section>
   <section class="hero" id="hero" aria-live="polite"></section>
 
   <div class="tabwrap">
@@ -323,7 +367,9 @@ footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-a
 <footer>
   Forecasts by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) ·
   Radar by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> ·
-  Maps © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+  Maps © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors ·
+  Alerts from the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> (U.S. only)
+  <br>Alerts update while this page is open. They don’t replace Wireless Emergency Alerts or NOAA Weather Radio.
 </footer>
 <div class="toast" id="toast" role="status" hidden></div>
 </div>
@@ -366,6 +412,9 @@ const S = {
 };
 const cache = {};          // forecast cache by place key
 const pinCur = {};         // current conditions for pinned cities
+const alertsBy = {};       // NWS alerts by place key: { status:'ok'|'na'|'err', list, at, tried, stale }
+const alertTasks = {};
+const alOpen = {};         // expanded/collapsed state of alert cards by alert id
 let reqId = 0;
 
 const keyOf = p => (+p.lat).toFixed(2) + ',' + (+p.lon).toFixed(2);
@@ -502,7 +551,7 @@ async function load(force) {
     cache[key] = { data, at: Date.now() };
     S.data = data; S.fetchedAt = Date.now(); S.error = null;
     pinCur[key] = { temp: data.current.temp, code: data.current.code, day: data.current.day };
-    setBusy(false); renderAll(); renderPins(); refreshMarkers();
+    setBusy(false); renderAll(); renderPins(); renderAlerts(); refreshMarkers();
   } catch (e) {
     if (my !== reqId) return;
     S.error = e; setBusy(false); renderAll();
@@ -522,6 +571,116 @@ async function loadPins() {
   renderPins(); refreshMarkers();
 }
 
+/* ================= severe-weather alerts (National Weather Service, U.S. only) ================= */
+const SEVN = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
+const KRANK = { imminent: 0, potential: 1, advisory: 2 };
+const AL_META = {
+  imminent: { tier: 'IMMINENT', cls: 'imm', ico: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.4v.1"/>' },
+  potential: { tier: 'POTENTIAL', cls: 'pot', ico: '<path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>' },
+  advisory: { tier: 'ADVISORY', cls: 'adv', ico: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>' }
+};
+const svgI = (inner, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const I_CHECK = svgI('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9"/>');
+const I_INFO = svgI(AL_META.advisory.ico);
+const I_CHEV = svgI('<path d="M6 9l6 6 6-6"/>', 'chev');
+const NWS_CC = ['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM'];
+const nwsPlace = p => !p.cc || NWS_CC.includes(String(p.cc).toUpperCase());
+
+function parseAlert(f) {
+  const a = f.properties || {}, ev = a.event || 'Weather alert', par = a.parameters || {};
+  const has = (k, v) => (par[k] || []).some(x => String(x).toUpperCase() === v);
+  let label = ev;
+  if (ev === 'Tornado Warning' && has('tornadoDamageThreat', 'CATASTROPHIC')) label = 'Tornado Emergency';
+  if (ev === 'Flash Flood Warning' && has('flashFloodDamageThreat', 'CATASTROPHIC')) label = 'Flash Flood Emergency';
+  const sev = SEVN[a.severity] || 0;
+  // Warning/Emergency = happening or imminent. Watch (or any other Severe/Extreme product) = potential. Everything else = advisory.
+  const kind = /warning|emergency/i.test(ev) ? 'imminent' : /watch/i.test(ev) ? 'potential' : sev >= 3 ? 'potential' : 'advisory';
+  const endIso = a.ends || a.expires || null;
+  return { id: a.id || f.id, ev: label, rawEv: ev, kind, sev, urgent: a.urgency === 'Immediate' ? 1 : 0, desc: a.description || '', instr: a.instruction || '',
+    area: a.areaDesc || '', sender: a.senderName || 'National Weather Service', onset: a.onset || a.effective || null, ends: endIso,
+    expMs: endIso ? Date.parse(endIso) : Infinity, status: a.status, msg: a.messageType };
+}
+async function fetchAlerts(p) {
+  const j = await getJSON(`https://api.weather.gov/alerts/active?point=${(+p.lat).toFixed(4)},${(+p.lon).toFixed(4)}`, 10000);
+  return (j.features || []).map(parseAlert)
+    .filter(a => a.status !== 'Test' && a.status !== 'Exercise' && a.msg !== 'Cancel' && a.expMs > Date.now())
+    .sort((a, b) => KRANK[a.kind] - KRANK[b.kind] || b.sev - a.sev || b.urgent - a.urgent || a.expMs - b.expMs);
+}
+function loadAlerts(p, force) {
+  const k = keyOf(p), c = alertsBy[k];
+  if (!nwsPlace(p)) { alertsBy[k] = { status: 'na', list: [], at: Date.now(), tried: Date.now() }; return Promise.resolve(); }
+  if (c && !force && Date.now() - c.tried < 60e3) return Promise.resolve();
+  if (alertTasks[k]) return alertTasks[k];
+  return alertTasks[k] = (async () => {
+    try {
+      alertsBy[k] = { status: 'ok', list: await fetchAlerts(p), at: Date.now(), tried: Date.now() };
+    } catch (e) {
+      if (/HTTP (400|404)/.test(e.message)) alertsBy[k] = { status: 'na', list: [], at: Date.now(), tried: Date.now() };   // point outside NWS coverage
+      else { const had = c && c.status === 'ok'; alertsBy[k] = { status: had ? 'ok' : 'err', list: c ? c.list : [], at: c ? c.at : 0, tried: Date.now(), stale: had }; }
+    } finally { delete alertTasks[k]; }
+  })();
+}
+async function refreshAlerts(force) {
+  const sel = S.place, others = S.pins.filter(p => keyOf(p) !== keyOf(sel));
+  const first = loadAlerts(sel, force).then(renderAlerts);
+  await Promise.all([first, ...others.map(p => loadAlerts(p, force))]);
+  renderAlerts(); renderPins();
+}
+const liveAlerts = k => { const c = alertsBy[k]; return c && c.status !== 'na' ? c.list.filter(a => a.expMs > Date.now()) : []; };
+
+function fAlTime(iso, tz) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const o = tz ? { timeZone: tz } : {};
+  let t; try { t = d.toLocaleTimeString('en-US', { ...o, ...(us() ? { hour: 'numeric', minute: '2-digit', hour12: true } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }); } catch (e) { return ''; }
+  const ymd = x => x.toLocaleDateString('en-CA', o);
+  return ymd(d) === ymd(new Date()) ? t : `${d.toLocaleDateString('en-US', { ...o, weekday: 'short' })} ${t}`;
+}
+const alParas = txt => String(txt).split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean)
+  .map(x => `<p>${esc(x).replace(/^\*\s*([A-Z][A-Z ]{1,20}?)\.\.\./, '<b>$1</b> ')}</p>`).join('');
+function alMean(a) {
+  if (a.kind === 'imminent') return 'Warning: this hazard is happening or about to. Take action now.';
+  if (a.kind === 'potential') return /watch/i.test(a.rawEv) ? 'Watch: conditions favor this hazard developing. Be prepared and stay tuned.' : 'The National Weather Service rates this as a significant threat. Be prepared.';
+  return 'Advisory: expect conditions that can be disruptive or hazardous. Use caution.';
+}
+function renderAlerts() {
+  const box = $('#alerts'), p = S.place, k = keyOf(p), st = alertsBy[k];
+  if (!st) { box.innerHTML = ''; return; }
+  const tz = (cache[k] && cache[k].data && cache[k].data.tz) || undefined;
+  if (st.status === 'na') { box.innerHTML = `<div class="alnote">${I_INFO}<span>Weather alerts cover the U.S. only, so none are shown for this location.</span></div>`; return; }
+  if (st.status === 'err') { box.innerHTML = `<div class="alnote">${I_INFO}<span>Couldn’t check for weather alerts.</span><button class="lnk" data-alretry>Retry</button></div>`; return; }
+  const list = liveAlerts(k), checked = fAlTime(new Date(st.at).toISOString(), tz);
+  const stale = st.stale ? `<div class="alnote">${I_INFO}<span>Couldn’t refresh alerts just now. Last checked ${esc(checked)}.</span><button class="lnk" data-alretry>Retry</button></div>` : '';
+  if (!list.length) { box.innerHTML = stale || `<div class="alnote">${I_CHECK}<span>No active weather alerts · checked ${esc(checked)}</span></div>`; return; }
+  const fi = list.findIndex(a => a.kind === 'imminent'), now = Date.now();
+  const href = `https://forecast.weather.gov/MapClick.php?lat=${(+p.lat).toFixed(4)}&lon=${(+p.lon).toFixed(4)}`;
+  box.innerHTML = list.map((a, i) => {
+    const m = AL_META[a.kind], open = alOpen[a.id] ?? (i === fi), parts = [];
+    if (a.onset && Date.parse(a.onset) > now + 5 * 60e3) parts.push('Starts ' + fAlTime(a.onset, tz));
+    if (a.ends) parts.push('Until ' + fAlTime(a.ends, tz));
+    parts.push(a.sender);
+    const areas = a.area.split(/;\s*/).filter(Boolean), shown = areas.slice(0, 8).join(', ') + (areas.length > 8 ? ` +${areas.length - 8} more` : '');
+    return `<article class="al ${m.cls}">
+      <button class="alh" data-al="${esc(a.id)}" aria-expanded="${open}">
+        <span class="alic">${svgI(m.ico)}</span>
+        <span class="alt"><span class="tier">${m.tier}</span><b>${esc(a.ev)}</b><span class="when">${esc(parts.join(' · '))}</span></span>${I_CHEV}
+      </button>
+      <div class="alb"${open ? '' : ' hidden'}>
+        <div class="mean">${esc(alMean(a))}</div>
+        ${alParas(a.desc)}
+        ${a.instr ? `<div class="ins"><b>What to do</b>${alParas(a.instr)}</div>` : ''}
+        <div class="src">${shown ? 'Areas: ' + esc(shown) + '<br>' : ''}<a href="${href}" target="_blank" rel="noopener">Full details on weather.gov</a></div>
+      </div>
+    </article>`;
+  }).join('') + stale + `<div class="alfoot">Alerts from the National Weather Service · checked ${esc(checked)}</div>`;
+}
+$('#alerts').addEventListener('click', e => {
+  if (e.target.closest('[data-alretry]')) { refreshAlerts(true); return; }
+  const b = e.target.closest('.alh'); if (!b) return;
+  const id = b.dataset.al; alOpen[id] = b.getAttribute('aria-expanded') !== 'true';
+  renderAlerts();
+  const nb = [...document.querySelectorAll('#alerts .alh')].find(x => x.dataset.al === id); if (nb) nb.focus({ preventScroll: true });
+});
+
 /* ================= UI plumbing ================= */
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
@@ -529,14 +688,14 @@ function setBusy(b) { S.loading = b; $('#hero').classList.toggle('busy', b && !!
 
 function setPlace(p) {
   S.place = { name: p.name, admin1: p.admin1 || '', country: p.country || '', cc: p.cc || '', lat: +p.lat, lon: +p.lon, mine: !!p.mine };
-  S.day = 0; persist(); renderPins(); load(false);
+  S.day = 0; persist(); renderPins(); renderAlerts(); load(false); refreshAlerts();
   if (map) { map.flyTo([S.place.lat, S.place.lon], Math.max(map.getZoom(), 6), { duration: reduceMotion ? 0 : .8 }); refreshMarkers(); }
 }
 function togglePin(p) {
   const k = keyOf(p), i = S.pins.findIndex(x => keyOf(x) === k);
   if (i >= 0) S.pins.splice(i, 1); else { S.pins.push({ name: p.name, admin1: p.admin1 || '', country: p.country || '', cc: p.cc || '', lat: +p.lat, lon: +p.lon, mine: !!p.mine }); }
   persist(); renderPins(); renderHero(); refreshMarkers();
-  if (i < 0) loadPins();
+  if (i < 0) { loadPins(); refreshAlerts(); }
 }
 const placeSub = p => p.mine ? `${Math.abs(p.lat).toFixed(2)}°${p.lat >= 0 ? 'N' : 'S'}, ${Math.abs(p.lon).toFixed(2)}°${p.lon >= 0 ? 'E' : 'W'}` : [p.admin1, p.country].filter(Boolean).join(', ');
 
@@ -546,9 +705,9 @@ function renderPins() {
   if (!S.pins.length) { box.innerHTML = '<div class="pinhint">Tap the ☆ on a city to pin it here for quick access.</div>'; return; }
   const cur = keyOf(S.place);
   box.innerHTML = S.pins.map((p, i) => {
-    const k = keyOf(p), c = pinCur[k], sel = k === cur;
-    return `<div class="pin${sel ? ' sel' : ''}">
-      <button class="main" data-i="${i}" ${sel ? 'aria-current="true"' : ''} aria-label="${esc(p.name)}${c ? ', ' + fT(c.temp) : ''}">
+    const k = keyOf(p), c = pinCur[k], sel = k === cur, top = liveAlerts(k).find(a => a.kind !== 'advisory');
+    return `<div class="pin${sel ? ' sel' : ''}">${top ? `<span class="adot ${top.kind === 'imminent' ? 'imm' : 'pot'}" aria-hidden="true"></span>` : ''}
+      <button class="main" data-i="${i}" ${sel ? 'aria-current="true"' : ''} aria-label="${esc(p.name)}${c ? ', ' + fT(c.temp) : ''}${top ? ', ' + esc(top.ev) + ' in effect' : ''}">
         <span class="nm">${esc(p.name)}</span>
         ${c ? `<span class="pi">${icon(c.code, c.day)}</span><span class="tm">${fT(c.temp)}</span>` : '<span class="tm muted">–</span>'}
       </button>
@@ -597,7 +756,7 @@ const fDowTime = s => `${fmtDow(s, true)} ${fClock(s)} local time`;
 const updatedText = () => { if (!S.fetchedAt) return ''; const m = Math.floor((Date.now() - S.fetchedAt) / 60000); return m < 1 ? 'Updated just now' : `Updated ${m} min ago`; };
 $('#hero').addEventListener('click', e => {
   if (e.target.closest('#hPin')) togglePin(S.place);
-  else if (e.target.closest('#hRefresh')) load(true);
+  else if (e.target.closest('#hRefresh')) { load(true); refreshAlerts(true); }
 });
 
 /* ================= tabs ================= */
@@ -945,7 +1104,7 @@ qEl.addEventListener('focus', () => { if (sRes.length && qEl.value.trim().length
 /* ================= controls ================= */
 $('#unitBtn').addEventListener('click', () => {
   S.units = us() ? 'metric' : 'us'; persist(); syncUnitBtn();
-  if (S.data) renderAll(); else renderHero(); renderPins(); refreshMarkers(); if (rEl.hidden === false && sRes.length) renderResults();
+  if (S.data) renderAll(); else renderHero(); renderPins(); renderAlerts(); refreshMarkers(); if (rEl.hidden === false && sRes.length) renderResults();
 });
 function syncUnitBtn() { const b = $('#unitBtn'); b.textContent = us() ? '°F' : '°C'; b.setAttribute('aria-label', us() ? 'Switch to Celsius and km/h' : 'Switch to Fahrenheit and mph'); }
 $('#locBtn').addEventListener('click', () => {
@@ -959,10 +1118,12 @@ $('#locBtn').addEventListener('click', () => {
 
 /* ================= boot ================= */
 syncUnitBtn(); renderPins(); renderHero(); renderAll(); setTab('hourly');
-load(false); loadPins();
+load(false); loadPins(); refreshAlerts();
 setInterval(() => { const u = $('#updated'); if (u) u.textContent = updatedText(); }, 30000);
 setInterval(() => { if (!document.hidden) { load(true); loadPins(); } }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.fetchedAt && Date.now() - S.fetchedAt > 10 * 60e3) { load(true); loadPins(); } });
+setInterval(() => { if (!document.hidden) refreshAlerts(true); }, 2 * 60e3);
+document.addEventListener('visibilitychange', () => { const c = alertsBy[keyOf(S.place)]; if (!document.hidden && (!c || Date.now() - c.tried > 60e3)) refreshAlerts(true); });
 })();
 </script>
 </body>

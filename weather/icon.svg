@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2=".35" y2="1">
+      <stop offset="0" stop-color="#0b1233"/><stop offset=".55" stop-color="#1a2766"/><stop offset="1" stop-color="#3b2a7d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ff9b3d" stop-opacity=".5"/><stop offset=".45" stop-color="#ff7a45" stop-opacity=".12"/><stop offset="1" stop-color="#ff7a45" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx=".38" cy=".34" r=".85">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffb62e"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+    <circle cx="256" cy="256" r="236" fill="url(#glow)"/>
+    <g fill="none" stroke-linecap="round" stroke-width="30">
+      <path d="M323.0 71.8A196 196 0 1 1 69.6 316.6" stroke="#3b9cff"/>
+      <path d="M405.7 229.6A152 152 0 1 1 175.5 127.1" stroke="#31d68a"/>
+      <path d="M317.9 344.5A108 108 0 1 1 326.9 174.5" stroke="#ffd43b"/>
+      <path d="M224.0 311.4A64 64 0 1 1 315.3 280.0" stroke="#ff5148"/>
+    </g>
+    <!-- the eye: a little sun -->
+    <circle cx="256" cy="256" r="42" fill="url(#sun)"/>
+  </g>
+</svg>
