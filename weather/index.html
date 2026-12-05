@@ -247,6 +247,18 @@ svg{display:block}
 .recenter svg{width:20px;height:20px}
 .mapwrap{position:relative}
 
+/* ---------- hourly strip (map tab) ---------- */
+.lnk{color:var(--link);font-weight:600;font-size:14px;min-height:36px;padding:0 6px;border-radius:8px}
+.hstrip{display:flex;gap:8px;overflow-x:auto;padding:6px 14px 14px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hstrip::-webkit-scrollbar{display:none}
+.hc{flex:none;width:64px;text-align:center;background:var(--card2);border-radius:14px;padding:8px 2px 6px;scroll-snap-align:start}
+.hc.now{outline:2px solid var(--ink);outline-offset:-2px}
+.hc .hct{font-size:12px;font-weight:600;color:var(--ink2)}
+.hc .hci{width:34px;height:34px;margin:4px auto 2px}
+.hc .hcT{font-size:17px;font-weight:650}
+.hc .hcp{font-size:12px;color:var(--ink2);display:flex;justify-content:center;align-items:center;gap:3px;min-height:16px}
+.hc .hcp svg{width:10px;height:10px;color:var(--c-rain)}
+
 /* ---------- misc ---------- */
 .err{padding:22px 18px;text-align:center}
 .err b{display:block;font-size:16px;margin-bottom:4px}
@@ -282,8 +294,8 @@ footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-a
   <div class="tabwrap">
     <div class="tabs" role="tablist" aria-label="Forecast views">
       <button role="tab" id="t-hourly" data-tab="hourly" aria-selected="true" aria-controls="p-hourly">Hourly</button>
+      <button role="tab" id="t-weekly" data-tab="weekly" aria-selected="false" aria-controls="p-weekly" tabindex="-1">10-Day</button>
       <button role="tab" id="t-daily" data-tab="daily" aria-selected="false" aria-controls="p-daily" tabindex="-1">Daily</button>
-      <button role="tab" id="t-weekly" data-tab="weekly" aria-selected="false" aria-controls="p-weekly" tabindex="-1">Weekly</button>
       <button role="tab" id="t-map" data-tab="map" aria-selected="false" aria-controls="p-map" tabindex="-1">Map</button>
     </div>
   </div>
@@ -304,6 +316,7 @@ footer{margin:18px 4px 0;font-size:12px;color:var(--ink2);line-height:1.6;text-a
       </div>
       <div class="mapnote"><span>Rain intensity</span><span class="lgbar" aria-hidden="true"></span><span>Light → heavy</span><span>· Past 2 hours</span></div>
     </div>
+    <div class="card" id="mapHourly" style="margin-top:10px"></div>
   </section>
 </main>
 
@@ -348,7 +361,7 @@ const S = {
   units: saved.units === 'metric' ? 'metric' : 'us',
   place: saved.place || DEFAULT_PLACE,
   pins: Array.isArray(saved.pins) ? saved.pins : [DEFAULT_PLACE],
-  tab: 'hourly', hours: 48, span: 7, day: 0,
+  tab: 'hourly', hours: 48, span: 10, day: 0,
   data: null, fetchedAt: 0, error: null, loading: false
 };
 const cache = {};          // forecast cache by place key
@@ -588,7 +601,7 @@ $('#hero').addEventListener('click', e => {
 });
 
 /* ================= tabs ================= */
-const TABS = ['hourly', 'daily', 'weekly', 'map'];
+const TABS = ['hourly', 'weekly', 'daily', 'map'];
 function setTab(t, focus) {
   S.tab = t;
   TABS.forEach(n => {
@@ -605,14 +618,23 @@ $('.tabs').addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') { e.preventDefault(); setTab(TABS[(i + 3) % 4], true); }
 });
 
+function renderMapHourly() {
+  const el = $('#mapHourly'), d = S.data;
+  if (!d) { el.innerHTML = ''; return; }
+  const sl = d.hours.slice(d.nowIdx, d.nowIdx + 25);
+  el.innerHTML = `<div class="ch"><h2>Next 24 hours</h2><button class="lnk" data-gohourly>Full hourly</button></div>
+    <div class="hstrip" tabindex="0" role="group" aria-label="Next 24 hours, scroll sideways">${sl.map((h, i) => `<div class="hc${i === 0 ? ' now' : ''}"><div class="hct">${i === 0 ? 'Now' : fHour(h.t)}</div><div class="hci">${icon(h.code, h.day)}</div><div class="hcT">${fT(h.temp)}</div><div class="hcp">${h.prob != null && h.prob >= 10 ? DROP + h.prob + '%' : '&nbsp;'}</div></div>`).join('')}</div>`;
+}
+$('#mapHourly').addEventListener('click', e => { if (e.target.closest('[data-gohourly]')) { setTab('hourly'); window.scrollTo({ top: $('.tabwrap').offsetTop - 4, behavior: reduceMotion ? 'auto' : 'smooth' }); } });
+
 function renderAll() {
   renderHero();
   const hp = $('#p-hourly'), dp = $('#p-daily'), wp = $('#p-weekly');
   if (!S.data) {
     const msg = S.error ? `<div class="card err"><b>Forecast unavailable</b><p>${esc(S.error.message)}</p><button class="btn" data-retry>Try again</button></div>` : '<div class="card" style="height:300px"></div>';
-    hp.innerHTML = dp.innerHTML = wp.innerHTML = msg; return;
+    hp.innerHTML = dp.innerHTML = wp.innerHTML = msg; renderMapHourly(); return;
   }
-  renderHourly(); renderDaily(); renderWeekly();
+  renderHourly(); renderDaily(); renderWeekly(); renderMapHourly();
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-retry]')) load(true); });
 
@@ -779,7 +801,7 @@ function renderWeekly() {
       <span class="lo">${fT(x.lo)}</span><span class="bar"><i style="left:${left.toFixed(1)}%;width:${w.toFixed(1)}%"></i></span><span class="hi">${fT(x.hi)}</span></button>`;
   }).join('');
   $('#p-weekly').innerHTML = `<div class="card"><div class="ch"><h2>${S.span}-day forecast</h2>
-    <div class="seg" role="group" aria-label="Days shown">${[7, 14].map(v => `<button data-span="${v}" aria-pressed="${S.span === v}">${v} days</button>`).join('')}</div></div>
+    <div class="seg" role="group" aria-label="Days shown">${[7, 10, 14].map(v => `<button data-span="${v}" aria-pressed="${S.span === v}">${v} days</button>`).join('')}</div></div>
     <div style="padding:4px 0 6px">${rows}</div></div>`;
 }
 $('#p-weekly').addEventListener('click', e => {
