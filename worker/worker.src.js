@@ -102,8 +102,9 @@ function pickGames(j,lg,want,out){
 const keepNum=v=>v==null||v===''?v:num(v);
 function cleanLeg(l,tk){
   if(!l||typeof l.gameKey!=='string'||l.gameKey.indexOf('feed:')!==0||l.gameKey.split(':').length!==3)return null;
-  if(!LG[l.league]||['spread','moneyline','total'].indexOf(l.type)<0)return null;
+  if(!LG[l.league]||['spread','moneyline','total','teamtotal'].indexOf(l.type)<0)return null;
   const o={gameKey:l.gameKey,league:l.league,type:l.type,side:String(l.side),line:num(l.line)};
+  if(l.type==='teamtotal'){if(l.team!=='home'&&l.team!=='away')return null;o.team=l.team}
   if(l.odds!=null&&l.odds!=='')o.odds=num(l.odds);
   const s=l.snap||{};
   o.snap={qd:/^\d{8}$/.test(String(s.qd||''))?String(s.qd):null,start:typeof s.start==='string'?s.start:null};

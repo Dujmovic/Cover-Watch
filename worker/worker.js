@@ -24,22 +24,30 @@ const CW=(function(){
     if(!L.football||need<1)return '';
     return need<=3?' · within a field goal':need<=8?' · within a touchdown':' · two or more scores';
   }
-  /* bet: {type:'spread'|'moneyline'|'total', side:'home'|'away'|'over'|'under', line, odds, stake}
+  /* An over/under bet: the game total, or one team's own total. */
+  const isOU=t=>t==='total'||t==='teamtotal';
+  /* bet: {type:'spread'|'moneyline'|'total'|'teamtotal', side:'home'|'away'|'over'|'under', team:'home'|'away' (team totals only), line, odds, stake}
      game: {league, status:'pre'|'live'|'final', away:{score}, home:{score}}
-     m is the margin past the cover line: above 0 is covering, 0 is a push, below 0 is not covering. */
+     m is the margin past the cover line: above 0 is covering, 0 is a push, below 0 is not covering.
+     A team total is an over or under on one team's score, so side is over or under and team says whose score counts. */
   function evaluate(bet,g){
     const L=LEAGUES[g.league]||LEAGUES.nfl;
     const phase=g.status==='final'?'final':g.status==='live'?'live':'pre';
     const a=Number(g.away.score)||0, h=Number(g.home.score)||0;
     const stake=Number(bet.stake)||0;
     const win=stake>0?profit(stake,bet.odds):0;
-    const isTotal=bet.type==='total', isSpread=bet.type==='spread';
+    const isTeam=bet.type==='teamtotal';
+    const isTotal=isOU(bet.type), isSpread=bet.type==='spread';
+    const tm=isTeam?(bet.team==='home'?g.home:g.away):null;
+    const nm=isTeam?((tm&&tm.abbr)||'Team'):'';
+    const who=isTeam?nm+' ':'';
+    const ts=isTeam?(bet.team==='home'?h:a):a+h;
     let m;
-    if(isTotal){const t=a+h;m=bet.side==='over'?t-bet.line:bet.line-t;}
+    if(isTotal){m=bet.side==='over'?ts-bet.line:bet.line-ts;}
     else{const d=bet.side==='home'?h-a:a-h;m=isSpread?d+bet.line:d;}
     m=r2(m);
     const up=L.unit+'s';
-    const e={phase,m,L,win,stake,total:a+h,scale:isTotal?L.tscale:L.scale};
+    const e={phase,m,L,win,stake,total:ts,scale:isTotal?(isTeam?Math.max(1,L.tscale/2):L.tscale):L.scale};
     e.labels=isTotal?(bet.side==='over'?['Short','Line','Over']:['Busted','Line','Under']):isSpread?['Missing','Cover line','Covering']:['Behind','Even','Ahead'];
     e.cap=isTotal?(bet.side==='over'?'vs line':'room left'):isSpread?'vs line':'lead';
     if(phase==='pre'){e.st='idle';e.word='Not started';e.num='—';e.sub='';return e;}
@@ -52,7 +60,8 @@ const CW=(function(){
       e.outcome=o;e.st=o==='won'?'win':o==='lost'?'loss':'push';
       e.word=o;
       e.net=o==='won'?win:o==='lost'?-stake:0;
-      if(isTotal)e.sub='Final total '+(a+h)+' against '+plain(bet.line);
+      if(isTeam)e.sub=nm+' finished with '+ts+' against '+plain(bet.line);
+      else if(isTotal)e.sub='Final total '+(a+h)+' against '+plain(bet.line);
       else if(isSpread)e.sub=m>0?'Covered by '+plain(m):m<0?'Missed by '+plain(-m):'Landed on the number. Stake returned';
       else e.sub=m>0?'Won by '+plain(m):m<0?'Lost by '+plain(-m):'Tied. Stake returned';
       return e;
@@ -60,11 +69,11 @@ const CW=(function(){
     if(isTotal&&bet.side==='over'){
       if(m>0){e.st='win';e.word='Locked in';e.sub='Over is cashed. Only the final whistle is left';}
       else if(m<0){e.st='loss';e.word='Not covering';e.sub='Needs '+need+' more '+(need===1?L.unit:up)+fbPhrase(L,need);}
-      else{e.st='push';e.word='On the line';e.sub='One more score wins it. No more scoring is a push';}
+      else{e.st='push';e.word='On the line';e.sub='One more '+who+'score wins it. No more '+who+'scoring is a push';}
     }else if(isTotal){
-      if(m<0){e.st='loss';e.word='Busted';e.sub='Total passed the line. This bet cannot win';}
-      else if(m>0){e.st='win';e.word='Covering';e.sub=k>0?'Room for '+k+' more '+(k===1?L.unit:up):'Any more scoring busts it';}
-      else{e.st='push';e.word='On the line';e.sub='Any more scoring loses it. No more scoring is a push';}
+      if(m<0){e.st='loss';e.word='Busted';e.sub=(isTeam?nm:'Total')+' passed the line. This bet cannot win';}
+      else if(m>0){e.st='win';e.word='Covering';e.sub=k>0?'Room for '+k+' more '+(k===1?L.unit:up):'Any more '+who+'scoring busts it';}
+      else{e.st='push';e.word='On the line';e.sub='Any more '+who+'scoring loses it. No more '+who+'scoring is a push';}
     }else if(isSpread){
       if(m>0){e.st='win';e.word='Covering';e.sub=k>0?'Can give up '+k+' and still cover':'Razor thin. Any swing flips it';}
       else if(m<0){e.st='loss';e.word='Not covering';e.sub='Needs '+need+' more on the spread'+fbPhrase(L,need);}
@@ -99,7 +108,7 @@ const CW=(function(){
       const adj=shift(leg.type,leg.side,leg.line,s);
       const le=evaluate({type:leg.type,side:leg.side,line:adj,odds:-110,stake:0},games[i]);
       le.leg=leg;le.adj=adj;le.game=games[i];le.locked=null;
-      if(le.phase==='live'&&leg.type==='total'){
+      if(le.phase==='live'&&isOU(leg.type)){
         if(leg.side==='over'&&le.m>0)le.locked='win';
         if(leg.side==='under'&&le.m<0)le.locked='loss';
       }
@@ -172,9 +181,9 @@ const CW=(function(){
   function evaluateParlay(t,games){
     const n=t.legs.length;
     const legs=t.legs.map((leg,i)=>{
-      const le=evaluate({type:leg.type,side:leg.side,line:leg.line,odds:Number(leg.odds)||-110,stake:0},games[i]);
+      const le=evaluate({type:leg.type,side:leg.side,team:leg.team,line:leg.line,odds:Number(leg.odds)||-110,stake:0},games[i]);
       le.leg=leg;le.adj=leg.line;le.game=games[i];le.locked=null;
-      if(le.phase==='live'&&leg.type==='total'){
+      if(le.phase==='live'&&isOU(leg.type)){
         if(leg.side==='over'&&le.m>0)le.locked='win';
         if(leg.side==='under'&&le.m<0)le.locked='loss';
       }
@@ -243,7 +252,7 @@ const CW=(function(){
     e.hold=e.st==='loss'?-stake:(e.st==='win'&&pre===0?win:null);
     return e;
   }
-  return {LEAGUES,plain,signed,line,odds,money,smoney,profit,evaluate,r2,shift,unshift,teaserShift,evaluateTeaser,toDec,toAm,parlayOdds,evaluateParlay};
+  return {LEAGUES,plain,signed,line,odds,money,smoney,profit,isOU,evaluate,r2,shift,unshift,teaserShift,evaluateTeaser,toDec,toAm,parlayOdds,evaluateParlay};
 })();
 const LG=CW.LEAGUES;
 const isTk=b=>b.kind==='teaser'||b.kind==='parlay';
@@ -258,6 +267,7 @@ const sameState=(a,b)=>a.p===b.p&&a.s===b.s&&a.w===b.w&&(a.l||'')===(b.l||'');
 function pickTitle(ent,g,adj){
   const ln=adj==null?ent.line:adj;
   if(ent.type==='total')return (ent.side==='over'?'Over ':'Under ')+CW.plain(ln);
+  if(ent.type==='teamtotal')return teamOf(g,ent.team).abbr+' '+(ent.side==='over'?'Over ':'Under ')+CW.plain(ln);
   const t=teamOf(g,ent.side);
   return ent.type==='spread'?t.abbr+' '+CW.line(ln):t.abbr+' ML';
 }
@@ -426,8 +436,9 @@ function pickGames(j,lg,want,out){
 const keepNum=v=>v==null||v===''?v:num(v);
 function cleanLeg(l,tk){
   if(!l||typeof l.gameKey!=='string'||l.gameKey.indexOf('feed:')!==0||l.gameKey.split(':').length!==3)return null;
-  if(!LG[l.league]||['spread','moneyline','total'].indexOf(l.type)<0)return null;
+  if(!LG[l.league]||['spread','moneyline','total','teamtotal'].indexOf(l.type)<0)return null;
   const o={gameKey:l.gameKey,league:l.league,type:l.type,side:String(l.side),line:num(l.line)};
+  if(l.type==='teamtotal'){if(l.team!=='home'&&l.team!=='away')return null;o.team=l.team}
   if(l.odds!=null&&l.odds!=='')o.odds=num(l.odds);
   const s=l.snap||{};
   o.snap={qd:/^\d{8}$/.test(String(s.qd||''))?String(s.qd):null,start:typeof s.start==='string'?s.start:null};
